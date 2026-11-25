@@ -46,6 +46,7 @@ import {
   sideDrawerHeaderClassName,
 } from '@/components/drawer-layout'
 import { EmptyState } from '@/components/empty-state'
+import { GroupServiceBadge } from '@/components/group-service-badge'
 import { StatusBadge } from '@/components/status-badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -70,6 +71,12 @@ import {
   InputGroupInput,
 } from '@/components/ui/input-group'
 import { Label } from '@/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+} from '@/components/ui/select'
 import { Separator } from '@/components/ui/separator'
 import {
   Sheet,
@@ -81,6 +88,11 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { toIntlLocale } from '@/i18n/languages'
 import { formatNumber } from '@/lib/format'
+import {
+  GROUP_SERVICE_TYPES,
+  isGroupServiceType,
+  type GroupServiceType,
+} from '@/lib/group-service-types'
 
 import { safeJsonParse } from '../utils/json-parser'
 import { GroupSpecialUsableRulesEditor } from './group-special-usable-editor'
@@ -98,6 +110,7 @@ type GroupRatioVisualEditorProps = {
   groupRatio: string
   topupGroupRatio: string
   userUsableGroups: string
+  groupServiceTypes?: string
   groupGroupRatio: string
   autoGroups: string
   maxTokenAutoGroupsField: ReactNode
@@ -112,6 +125,7 @@ type GroupPricingRow = {
   topupRatio: string
   selectable: boolean
   description: string
+  serviceType: GroupServiceType
 }
 
 type RegistryEntry = {
@@ -159,11 +173,16 @@ function parseNestedRatioMap(
 function buildGroupPricingRows(
   groupRatio: string,
   userUsableGroups: string,
-  topupGroupRatio: string
+  topupGroupRatio: string,
+  groupServiceTypes: string
 ): GroupPricingRow[] {
   const ratioMap = parseRatioMap(groupRatio)
   const usableMap = parseUsableMap(userUsableGroups)
   const topupMap = parseRatioMap(topupGroupRatio)
+  const serviceTypes = safeJsonParse<Record<string, unknown>>(
+    groupServiceTypes,
+    { fallback: {}, silent: true }
+  )
   const names = new Set([
     ...Object.keys(ratioMap),
     ...Object.keys(usableMap),
@@ -177,6 +196,9 @@ function buildGroupPricingRows(
     topupRatio: Object.hasOwn(topupMap, name) ? String(topupMap[name]) : '',
     selectable: Object.hasOwn(usableMap, name),
     description: String(usableMap[name] ?? ''),
+    serviceType: isGroupServiceType(serviceTypes[name])
+      ? serviceTypes[name]
+      : 'integrated',
   }))
 }
 
@@ -184,11 +206,13 @@ function serializeGroupPricingRows(rows: GroupPricingRow[]) {
   const groupRatio: Record<string, number> = {}
   const userUsableGroups: Record<string, string> = {}
   const topupGroupRatio: Record<string, number> = {}
+  const groupServiceTypes: Record<string, GroupServiceType> = {}
 
   for (const row of rows) {
     const name = row.name.trim()
     if (!name) continue
     groupRatio[name] = normalizeRatio(row.ratio)
+    groupServiceTypes[name] = row.serviceType
     if (row.selectable) {
       userUsableGroups[name] = row.description
     }
@@ -202,6 +226,7 @@ function serializeGroupPricingRows(rows: GroupPricingRow[]) {
     GroupRatio: JSON.stringify(groupRatio, null, 2),
     UserUsableGroups: JSON.stringify(userUsableGroups, null, 2),
     TopupGroupRatio: JSON.stringify(topupGroupRatio, null, 2),
+    GroupServiceTypes: JSON.stringify(groupServiceTypes, null, 2),
   }
 }
 
@@ -211,18 +236,40 @@ function groupPricingSignature(rows: GroupPricingRow[]): string {
     groupRatio: parseRatioMap(serialized.GroupRatio),
     userUsableGroups: parseUsableMap(serialized.UserUsableGroups),
     topupGroupRatio: parseRatioMap(serialized.TopupGroupRatio),
+    groupServiceTypes: parseUsableMap(serialized.GroupServiceTypes),
   })
 }
 
 function sourceGroupPricingSignature(
   groupRatio: string,
   userUsableGroups: string,
-  topupGroupRatio: string
+  topupGroupRatio: string,
+  groupServiceTypes: string
 ): string {
+  const ratioMap = parseRatioMap(groupRatio)
+  const usableMap = parseUsableMap(userUsableGroups)
+  const topupMap = parseRatioMap(topupGroupRatio)
+  const serviceTypes = safeJsonParse<Record<string, unknown>>(
+    groupServiceTypes,
+    { fallback: {}, silent: true }
+  )
+  const names = new Set([
+    ...Object.keys(ratioMap),
+    ...Object.keys(usableMap),
+    ...Object.keys(topupMap),
+  ])
   return JSON.stringify({
-    groupRatio: parseRatioMap(groupRatio),
-    userUsableGroups: parseUsableMap(userUsableGroups),
-    topupGroupRatio: parseRatioMap(topupGroupRatio),
+    groupRatio: ratioMap,
+    userUsableGroups: usableMap,
+    topupGroupRatio: topupMap,
+    groupServiceTypes: Object.fromEntries(
+      [...names].map((name) => [
+        name,
+        isGroupServiceType(serviceTypes[name])
+          ? serviceTypes[name]
+          : 'integrated',
+      ])
+    ),
   })
 }
 
@@ -273,6 +320,7 @@ export const GroupRatioVisualEditor = memo(function GroupRatioVisualEditor({
   groupRatio,
   topupGroupRatio,
   userUsableGroups,
+  groupServiceTypes = '{}',
   groupGroupRatio,
   autoGroups,
   maxTokenAutoGroupsField,
@@ -369,6 +417,7 @@ export const GroupRatioVisualEditor = memo(function GroupRatioVisualEditor({
         <GroupPricingTable
           groupRatio={groupRatio}
           userUsableGroups={userUsableGroups}
+          groupServiceTypes={groupServiceTypes}
           topupGroupRatio={topupGroupRatio}
           onChange={onChange}
           onShowDetail={setDetailGroup}
@@ -474,6 +523,7 @@ export const GroupRatioVisualEditor = memo(function GroupRatioVisualEditor({
 type GroupPricingTableProps = {
   groupRatio: string
   userUsableGroups: string
+  groupServiceTypes: string
   topupGroupRatio: string
   onChange: (field: string, value: string) => void
   onShowDetail: (name: string) => void
@@ -482,6 +532,7 @@ type GroupPricingTableProps = {
 function GroupPricingTable({
   groupRatio,
   userUsableGroups,
+  groupServiceTypes,
   topupGroupRatio,
   onChange,
   onShowDetail,
@@ -489,14 +540,20 @@ function GroupPricingTable({
   const { t } = useTranslation()
   const [search, setSearch] = useState('')
   const [rows, setRows] = useState<GroupPricingRow[]>(() =>
-    buildGroupPricingRows(groupRatio, userUsableGroups, topupGroupRatio)
+    buildGroupPricingRows(
+      groupRatio,
+      userUsableGroups,
+      topupGroupRatio,
+      groupServiceTypes
+    )
   )
 
   useEffect(() => {
     const incomingSignature = sourceGroupPricingSignature(
       groupRatio,
       userUsableGroups,
-      topupGroupRatio
+      topupGroupRatio,
+      groupServiceTypes
     )
     setRows((currentRows) => {
       if (groupPricingSignature(currentRows) === incomingSignature) {
@@ -505,10 +562,11 @@ function GroupPricingTable({
       return buildGroupPricingRows(
         groupRatio,
         userUsableGroups,
-        topupGroupRatio
+        topupGroupRatio,
+        groupServiceTypes
       )
     })
-  }, [groupRatio, userUsableGroups, topupGroupRatio])
+  }, [groupRatio, userUsableGroups, topupGroupRatio, groupServiceTypes])
 
   const emitRows = useCallback(
     (nextRows: GroupPricingRow[]) => {
@@ -517,6 +575,7 @@ function GroupPricingTable({
       onChange('GroupRatio', serialized.GroupRatio)
       onChange('UserUsableGroups', serialized.UserUsableGroups)
       onChange('TopupGroupRatio', serialized.TopupGroupRatio)
+      onChange('GroupServiceTypes', serialized.GroupServiceTypes)
     },
     [onChange]
   )
@@ -551,6 +610,7 @@ function GroupPricingTable({
         topupRatio: '',
         selectable: true,
         description: '',
+        serviceType: 'integrated',
       },
       ...rows,
     ])
@@ -626,7 +686,7 @@ function GroupPricingTable({
             )}
           </InputGroup>
           <StaticDataTable
-            tableClassName='min-w-[760px]'
+            tableClassName='min-w-[900px]'
             tableProps={{ 'aria-label': t('Pricing groups') }}
             data={visibleRows}
             getRowKey={(row) => row._id}
@@ -717,6 +777,37 @@ function GroupPricingTable({
                       aria-label={t('User selectable')}
                     />
                   </div>
+                ),
+              },
+              {
+                id: 'service-type',
+                header: t('Service type'),
+                className: 'w-32',
+                cell: (row) => (
+                  <Select
+                    value={row.serviceType}
+                    onValueChange={(value) => {
+                      if (isGroupServiceType(value)) {
+                        updateRow(row._id, 'serviceType', value)
+                      }
+                    }}
+                  >
+                    <SelectTrigger
+                      aria-label={t('Service type for {{group}}', {
+                        group: row.name,
+                      })}
+                      className='w-full'
+                    >
+                      <GroupServiceBadge serviceType={row.serviceType} />
+                    </SelectTrigger>
+                    <SelectContent alignItemWithTrigger={false}>
+                      {GROUP_SERVICE_TYPES.map((serviceType) => (
+                        <SelectItem key={serviceType} value={serviceType}>
+                          <GroupServiceBadge serviceType={serviceType} />
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 ),
               },
               {

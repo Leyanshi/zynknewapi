@@ -1,0 +1,52 @@
+/* Copyright (C) 2023-2026 QuantumNous — AGPL-3.0-or-later */
+:root {
+  --group-self-background: linear-gradient(115deg, #fff3ce, #ffe3a0);
+  --group-self-foreground: #805015;
+  --group-self-border: #e8c875;
+  --group-mixed-background: #e2f5e9;
+  --group-mixed-foreground: #21643e;
+  --group-mixed-border: #b8ddc6;
+  --group-integrated-background: #eef0f3;
+  --group-integrated-foreground: #525c69;
+  --group-integrated-border: #d7dce2;
+}
+
+.dark {
+  --group-self-background: linear-gradient(115deg, #453417, #58411a);
+  --group-self-foreground: #f6d58b;
+  --group-self-border: #7f6129;
+  --group-mixed-background: #18392a;
+  --group-mixed-foreground: #9fdfb9;
+  --group-mixed-border: #326b4b;
+  --group-integrated-background: #2b3038;
+  --group-integrated-foreground: #c1c9d4;
+  --group-integrated-border: #474f5b;
+}
+
+.group-service-badge {
+  height: 20px;
+  gap: 4px;
+  border-radius: 6px;
+  padding: 0 6px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.group-service-badge[data-group-service-type='self_operated'] {
+  border-color: var(--group-self-border);
+  background: var(--group-self-background);
+  color: var(--group-self-foreground);
+}
+
+.group-service-badge[data-group-service-type='mixed'] {
+  border-color: var(--group-mixed-border);
+  background: var(--group-mixed-background);
+  color: var(--group-mixed-foreground);
+}
+
+.group-service-badge[data-group-service-type='integrated'] {
+  border-color: var(--group-integrated-border);
+  background: var(--group-integrated-background);
+  color: var(--group-integrated-foreground);
+}

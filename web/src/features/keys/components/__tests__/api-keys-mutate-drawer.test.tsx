@@ -62,7 +62,11 @@ function installApiFixtures(createdPayloads: Array<Record<string, unknown>>) {
             success: true,
             data: {
               auto: { desc: 'Automatic routing', ratio: 'auto' },
-              default: { desc: 'Standard access', ratio: 1 },
+              default: {
+                desc: 'Standard access',
+                ratio: 1,
+                service_type: 'self_operated',
+              },
               vip: { desc: 'Priority access', ratio: 2 },
             },
           },
@@ -107,7 +111,11 @@ async function renderCreateDrawer(): Promise<void> {
       success: true,
       data: {
         auto: { desc: 'Automatic routing', ratio: 'auto' },
-        default: { desc: 'Standard access', ratio: 1 },
+        default: {
+          desc: 'Standard access',
+          ratio: 1,
+          service_type: 'self_operated',
+        },
         vip: { desc: 'Priority access', ratio: 2 },
       },
     },
@@ -206,6 +214,21 @@ afterEach(() => {
 })
 
 describe('API keys mutate drawer Auto group integration', () => {
+  test('shows the server service type while keeping it out of the API key creation payload', async () => {
+    const createdPayloads: Array<Record<string, unknown>> = []
+    installApiFixtures(createdPayloads)
+    await renderCreateDrawer()
+    const groupTrigger = getControlByLabel('Group')
+    selectComboboxOption(groupTrigger, 'Standard access')
+    expect(groupTrigger).toHaveTextContent('Self-operated')
+    changeInput(getControlByLabel('Name'), 'official-key')
+    fireEvent.click(findButton('Save changes', true))
+    await waitFor(() => expect(createdPayloads).toHaveLength(1))
+    expect(createdPayloads[0]?.group).toBe('default')
+    expect(createdPayloads[0]).not.toHaveProperty('service_type')
+    expect(createdPayloads[0]).not.toHaveProperty('serviceType')
+  })
+
   test('inherits the root Auto order and sends an empty override for every batch-created key', async () => {
     const createdPayloads: Array<Record<string, unknown>> = []
     installApiFixtures(createdPayloads)

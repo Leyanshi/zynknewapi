@@ -38,6 +38,7 @@ const defaults = {
   GroupRatio: '{"default":1,"vip":0.8}',
   TopupGroupRatio: '{"vip":1.2}',
   UserUsableGroups: '{"default":"Standard access","vip":"Premium access"}',
+  GroupServiceTypes: '{}',
   GroupGroupRatio: '{}',
   AutoGroups: '["default","vip"]',
   MaxTokenAutoGroups: 5,
@@ -49,6 +50,7 @@ const schema = z.object({
   GroupRatio: z.string(),
   TopupGroupRatio: z.string(),
   UserUsableGroups: z.string(),
+  GroupServiceTypes: z.string(),
   GroupGroupRatio: z.string(),
   AutoGroups: z.string(),
   MaxTokenAutoGroups: positiveIntegerSchema('Enter a positive integer'),
@@ -79,6 +81,75 @@ function Fixture(props: {
 }
 
 describe('group settings workspace', () => {
+  it('saves service types and preserves them when a group is renamed or another group is removed', async () => {
+    const user = userEvent.setup()
+    const onSave = vi.fn(async (_values: typeof defaults) => {})
+    render(
+      <Fixture
+        onSave={onSave}
+        initial={{
+          GroupServiceTypes: '{"default":"self_operated","vip":"mixed"}',
+        }}
+      />
+    )
+    expect(
+      screen.getByRole('combobox', { name: 'Service type for default' })
+    ).toHaveTextContent('Self-operated')
+    await user.click(
+      screen.getByRole('combobox', { name: 'Service type for vip' })
+    )
+    await user.click(screen.getByRole('option', { name: 'Integrated' }))
+    await user.clear(screen.getAllByRole('textbox', { name: 'Group name' })[1])
+    await user.type(
+      screen.getAllByRole('textbox', { name: 'Group name' })[1],
+      'partner'
+    )
+    await user.click(screen.getByRole('button', { name: 'Switch to JSON' }))
+    await user.click(screen.getByRole('button', { name: 'Switch to Visual' }))
+    expect(
+      screen.getByRole('combobox', { name: 'Service type for partner' })
+    ).toHaveTextContent('Integrated')
+    await user.click(screen.getAllByRole('button', { name: 'Delete' })[0])
+    await user.click(
+      screen.getByRole('button', { name: 'Save group settings' })
+    )
+    await waitFor(() => expect(onSave).toHaveBeenCalled())
+    expect(JSON.parse(onSave.mock.calls[0][0].GroupServiceTypes)).toEqual({
+      partner: 'integrated',
+    })
+    expect(JSON.parse(onSave.mock.calls[0][0].GroupRatio)).toEqual({
+      partner: 0.8,
+    })
+  })
+
+  it('defaults existing and newly added groups to integrated and keeps service types while switching sections', async () => {
+    const user = userEvent.setup()
+    const onSave = vi.fn(async (_values: typeof defaults) => {})
+    render(<Fixture onSave={onSave} />)
+    expect(
+      screen.getByRole('combobox', { name: 'Service type for default' })
+    ).toHaveTextContent('Integrated')
+    await user.click(screen.getByRole('button', { name: 'Add group' }))
+    await user.click(
+      screen.getByRole('combobox', { name: 'Service type for group_1' })
+    )
+    await user.click(screen.getByRole('option', { name: 'Self-operated' }))
+    await user.click(screen.getByRole('tab', { name: 'Auto group order' }))
+    await user.click(screen.getByRole('tab', { name: 'Pricing groups' }))
+    expect(
+      screen.getByRole('combobox', { name: 'Service type for group_1' })
+    ).toHaveTextContent('Self-operated')
+    await user.click(
+      screen.getByRole('button', { name: 'Save group settings' })
+    )
+    await waitFor(() => expect(onSave).toHaveBeenCalled())
+    expect(JSON.parse(onSave.mock.calls[0][0].GroupServiceTypes)).toEqual({
+      group_1: 'self_operated',
+      default: 'integrated',
+      vip: 'integrated',
+    })
+  })
+
   it('filters by description and clears search without discarding edits', async () => {
     const user = userEvent.setup()
     render(<Fixture />)
@@ -128,7 +199,9 @@ describe('group settings workspace', () => {
         .map((input) => input.value)
     ).toEqual(['group_2', 'group_1', 'default', 'vip'])
 
-    await user.click(screen.getByRole('button', { name: 'Save group settings' }))
+    await user.click(
+      screen.getByRole('button', { name: 'Save group settings' })
+    )
     await waitFor(() => expect(onSave).toHaveBeenCalled())
     const saved = onSave.mock.calls[0][0]
     expect(JSON.parse(saved.GroupRatio)).toEqual({
@@ -201,7 +274,9 @@ describe('group settings workspace', () => {
     expect(screen.getByRole('button', { name: 'Move vip up' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Move vip down' })).toBeDisabled()
     await user.click(screen.getByRole('tab', { name: 'Pricing groups' }))
-    await user.click(screen.getByRole('button', { name: 'Save group settings' }))
+    await user.click(
+      screen.getByRole('button', { name: 'Save group settings' })
+    )
     await waitFor(() => expect(onSave).toHaveBeenCalled())
     expect(onSave.mock.calls[0]?.[0]).toEqual(
       expect.objectContaining({
@@ -244,7 +319,9 @@ describe('group settings workspace', () => {
     )
     expect(screen.getByText('Not in pricing table')).toBeVisible()
     await user.click(screen.getByRole('tab', { name: 'Pricing groups' }))
-    await user.click(screen.getByRole('button', { name: 'Save group settings' }))
+    await user.click(
+      screen.getByRole('button', { name: 'Save group settings' })
+    )
     await waitFor(() => expect(onSave).toHaveBeenCalled())
     expect(JSON.parse(onSave.mock.calls[0][0].AutoGroups)).toEqual([
       'vip',
@@ -286,7 +363,9 @@ describe('group settings workspace', () => {
       { target: { value: '0' } }
     )
     await user.click(screen.getByRole('tab', { name: 'Pricing groups' }))
-    await user.click(screen.getByRole('button', { name: 'Save group settings' }))
+    await user.click(
+      screen.getByRole('button', { name: 'Save group settings' })
+    )
     await waitFor(() =>
       expect(
         screen.getByRole('tab', { name: 'Auto group order' })
