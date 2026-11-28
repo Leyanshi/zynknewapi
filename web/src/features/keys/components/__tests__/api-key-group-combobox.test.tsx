@@ -317,7 +317,7 @@ describe('API key group service badges', () => {
 
     i18n.addResourceBundle('zhCN', 'translation', zh.translation)
     await act(() => i18n.changeLanguage('zhCN'))
-    expect(await within(getTrigger()).findByText('接入')).toBeVisible()
+    expect(await within(getTrigger()).findByText('对接')).toBeVisible()
     await act(() => i18n.changeLanguage('en'))
   })
 })

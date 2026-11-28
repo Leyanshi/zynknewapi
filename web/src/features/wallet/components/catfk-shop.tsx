@@ -12,6 +12,7 @@ import { HtmlContent } from '@/components/html-content'
 import { LoadingState } from '@/components/loading-state'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
   Select,
@@ -24,11 +25,13 @@ import { toIntlLocale } from '@/i18n/languages'
 import { getSelf } from '@/lib/api'
 import { formatQuotaWithCurrency } from '@/lib/currency'
 import { handleServerError } from '@/lib/handle-server-error'
+import { getServerErrorMessage } from '@/lib/server-error-message'
 
 import {
   createCatfkOrder,
   formatCatfkTradeNo,
   getCatfkCatalog,
+  getCatfkCouponQuote,
   getCatfkOrders,
   getCatfkPaymentStatus,
   redeemCatfkOrder,
@@ -46,6 +49,7 @@ export function CatfkShop() {
   const client = useQueryClient()
   const [selected, setSelected] = useState<CatfkGoods | null>(null)
   const [channel, setChannel] = useState<string | null>(null)
+  const [couponInput, setCouponInput] = useState('')
   const popup = useRef<Window | null>(null)
   const [activeOrder, setActiveOrder] = useState<string | null>(null)
   const [hiddenOrderIds, setHiddenOrderIds] = useState<string[]>([])
@@ -85,10 +89,7 @@ export function CatfkShop() {
       if (!paymentStatus.delivery) return paymentStatus
       // The server verifies the bearer code against its own redemption table,
       // not a browser-reported paid flag, price, quota or upstream response.
-      const redeemed = await redeemCatfkOrder(
-        order.id,
-        paymentStatus.delivery
-      )
+      const redeemed = await redeemCatfkOrder(order.id, paymentStatus.delivery)
       // Close the external page as soon as the local server has accepted the
       // delivery. Do this before checking the query signal: a refetch or
       // unmount must not leave a paid CatFK page open.
@@ -110,6 +111,24 @@ export function CatfkShop() {
     refetchIntervalInBackground: true,
   })
   const paymentChannel = channel ?? String(catalog.data?.channels[0]?.id ?? '')
+  const channelId = Number(paymentChannel)
+  const couponEnabled =
+    !!catalog.data?.shop_token &&
+    (selected?.coupon_status === 1 || selected?.coupon_status === '1')
+  const couponCode = couponEnabled ? couponInput.trim() : ''
+  const couponQuote = useMutation({
+    mutationFn: getCatfkCouponQuote,
+    retry: false,
+    meta: { errorToast: false },
+  })
+  const appliedCoupon =
+    couponCode &&
+    couponQuote.variables?.coupon_code === couponCode &&
+    couponQuote.variables.goods_key === selected?.goods_key &&
+    couponQuote.variables.channel_id === channelId
+      ? couponQuote.data
+      : undefined
+  const isFreeWithCoupon = appliedCoupon?.total === 0
   const visibleOrders = orders.data?.filter(
     (order) =>
       dayjs(order.created_time * 1000).isSame(dayjs(), 'day') &&
@@ -118,7 +137,7 @@ export function CatfkShop() {
   const purchase = useMutation({
     mutationFn: createCatfkOrder,
     retry: false,
-    onSuccess: async (order) => {
+    onSuccess: async ({ order, requiresPayment }) => {
       // Do not let the initial order request, which may still be in flight,
       // overwrite the newly bound order with its older snapshot. The payment
       // sync query must always be able to read this order from the cache.
@@ -128,15 +147,24 @@ export function CatfkShop() {
         ...current.filter((item) => item.id !== order.id),
       ])
       setActiveOrder(order.id)
-      if (popup.current && !popup.current.closed) {
+      setCouponInput('')
+      couponQuote.reset()
+      if (!requiresPayment) {
+        closePaymentPopup()
+      } else if (popup.current && !popup.current.closed) {
         popup.current.location.replace(order.pay_url)
       }
     },
     onError: (error) => {
-      popup.current?.close()
+      closePaymentPopup()
+      couponQuote.reset()
       handleServerError(error)
     },
   })
+  const checkoutBusy = purchase.isPending || !!activeOrder
+  const canBuy =
+    !!paymentChannel && !checkoutBusy && (!couponCode || !!appliedCoupon)
+  const checkoutLabel = isFreeWithCoupon ? t('Place Order') : t('Buy and Pay')
 
   useEffect(() => {
     const paid = orders.data?.find(
@@ -161,27 +189,30 @@ export function CatfkShop() {
   }, [orders.data, activeOrder, locale, t])
 
   function buy() {
-    if (!selected || !paymentChannel || purchase.isPending || activeOrder) {
-      return
+    if (!selected || !canBuy) return
+    if (!isFreeWithCoupon) {
+      const paymentWindow = window.open(
+        '',
+        '_blank',
+        'popup,width=960,height=760'
+      )
+      if (!paymentWindow) {
+        toast.error(t('Please allow popups to pay'))
+        return
+      }
+      // Keep the WindowProxy for closure, but prevent the external payment site
+      // from navigating/accessing the wallet through window.opener.
+      paymentWindow.opener = null
+      popup.current = paymentWindow
     }
-    const paymentWindow = window.open(
-      '',
-      '_blank',
-      'popup,width=960,height=760'
-    )
-    if (!paymentWindow) {
-      toast.error(t('Please allow popups to pay'))
-      return
-    }
-    // Keep the WindowProxy for closure, but prevent the external payment site
-    // from navigating/accessing the wallet through window.opener.
-    paymentWindow.opener = null
-    popup.current = paymentWindow
     purchase.mutate({
       goods_key: selected.goods_key,
-      channel_id: Number(paymentChannel),
+      channel_id: channelId,
       name: selected.name,
       instructions: selected.description,
+      coupon: appliedCoupon
+        ? { code: couponCode, quotedTotal: appliedCoupon.total }
+        : undefined,
     })
   }
 
@@ -206,12 +237,19 @@ export function CatfkShop() {
               }
               className='h-auto min-w-0 flex-col items-start p-3 text-left whitespace-normal'
               disabled={
+                purchase.isPending ||
                 goods.extend.stock_count <= 0 ||
                 goods.extend.limit_count > 1 ||
                 goods.contact_format !== 'any'
               }
               aria-pressed={selected?.goods_key === goods.goods_key}
-              onClick={() => setSelected(goods)}
+              onClick={() => {
+                if (selected?.goods_key !== goods.goods_key) {
+                  setCouponInput('')
+                  couponQuote.reset()
+                }
+                setSelected(goods)
+              }}
             >
               <span className='break-words'>{goods.name}</span>
               <span>¥{formatCurrency(goods.price)}</span>
@@ -223,7 +261,14 @@ export function CatfkShop() {
         <div className='space-y-3 rounded-lg border p-3'>
           <HtmlContent content={selected.description} />
           <Label htmlFor='catfk-channel'>{t('Payment Method')}</Label>
-          <Select value={paymentChannel} onValueChange={setChannel}>
+          <Select
+            value={paymentChannel}
+            disabled={purchase.isPending}
+            onValueChange={(value) => {
+              setChannel(value)
+              couponQuote.reset()
+            }}
+          >
             <SelectTrigger id='catfk-channel'>
               <SelectValue />
             </SelectTrigger>
@@ -235,16 +280,77 @@ export function CatfkShop() {
               ))}
             </SelectContent>
           </Select>
-          <p className='text-muted-foreground text-xs'>
-            {t(
-              'Payment fees may be added by the card shop. Confirm the final amount in the payment window.'
-            )}
-          </p>
-          <Button
-            onClick={buy}
-            disabled={purchase.isPending || !paymentChannel || !!activeOrder}
-          >
-            {purchase.isPending ? t('Loading...') : t('Buy and Pay')}
+          {couponEnabled && (
+            <div className='space-y-2'>
+              <Label htmlFor='catfk-coupon'>
+                {t('Coupon code (optional)')}
+              </Label>
+              <div className='flex gap-2'>
+                <Input
+                  id='catfk-coupon'
+                  value={couponInput}
+                  disabled={checkoutBusy}
+                  autoComplete='off'
+                  autoCapitalize='none'
+                  spellCheck={false}
+                  aria-invalid={couponQuote.isError}
+                  aria-describedby={
+                    couponQuote.isError ? 'catfk-coupon-error' : undefined
+                  }
+                  onChange={(event) => {
+                    setCouponInput(event.target.value)
+                    couponQuote.reset()
+                  }}
+                />
+                <Button
+                  variant='outline'
+                  disabled={
+                    checkoutBusy ||
+                    couponQuote.isPending ||
+                    !couponCode ||
+                    !paymentChannel
+                  }
+                  onClick={() =>
+                    couponQuote.mutate({
+                      goods_key: selected.goods_key,
+                      channel_id: channelId,
+                      coupon_code: couponCode,
+                    })
+                  }
+                >
+                  {couponQuote.isPending ? t('Applying...') : t('Apply')}
+                </Button>
+              </div>
+              {couponQuote.isError && (
+                <Alert id='catfk-coupon-error' variant='destructive'>
+                  <AlertDescription>
+                    {getServerErrorMessage(couponQuote.error)}
+                  </AlertDescription>
+                </Alert>
+              )}
+              <div aria-live='polite'>
+                {appliedCoupon && (
+                  <dl className='grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 text-sm tabular-nums'>
+                    <dt>{t('Discount')}</dt>
+                    <dd>-¥{formatCurrency(appliedCoupon.discount)}</dd>
+                    <dt className='font-medium'>{t('Amount Due')}</dt>
+                    <dd className='font-medium'>
+                      ¥{formatCurrency(appliedCoupon.total)}
+                    </dd>
+                  </dl>
+                )}
+              </div>
+            </div>
+          )}
+          {!isFreeWithCoupon && (
+            <p className='text-muted-foreground text-xs'>
+              {t(
+                'Payment fees may be added by the card shop. Confirm the final amount in the payment window.'
+              )}
+            </p>
+          )}
+          <Button onClick={buy} disabled={!canBuy}>
+            {purchase.isPending ? t('Loading...') : checkoutLabel}
           </Button>
         </div>
       )}

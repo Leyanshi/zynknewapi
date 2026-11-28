@@ -24,11 +24,11 @@ import {
 } from '../layout'
 
 describe('model group selector layout', () => {
-  test('keeps group options at a fixed height and aligned to the top', () => {
+  test('allows group rows to grow for metadata while staying aligned to the top', () => {
     const groupScrollClasses =
       modelGroupSelectorLayoutClasses.groupScroll.split(' ')
 
-    expect(groupScrollClasses.includes('auto-rows-[2rem]')).toBeTruthy()
+    expect(groupScrollClasses.includes('auto-rows-max')).toBeTruthy()
     expect(groupScrollClasses.includes('content-start')).toBeTruthy()
   })
 
