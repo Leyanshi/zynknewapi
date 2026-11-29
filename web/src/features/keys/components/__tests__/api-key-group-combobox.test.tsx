@@ -16,8 +16,13 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, test } from 'vitest'
+
+import type { GroupServiceType } from '@/components/group-service-badge'
+import zh from '@/i18n/locales/zh.json'
+
+import type { ApiKeyGroupOption } from '../api-key-group-combobox'
 
 let shouldReduceMotion = false
 const reducedMotionMediaQuery = window.matchMedia('(prefers-reduced-motion)')
@@ -67,13 +72,16 @@ const options = [
   { value: 'vip', label: 'vip', desc: 'Priority group', ratio: 3 },
 ]
 
-function Harness(props: { initialValue: string }) {
+function Harness(props: {
+  initialValue: string
+  groupOptions?: ApiKeyGroupOption[]
+}) {
   const [value, setValue] = useState(props.initialValue)
 
   return (
     <I18nextProvider i18n={i18n}>
       <ApiKeyGroupCombobox
-        options={options}
+        options={props.groupOptions ?? options}
         value={value}
         onValueChange={setValue}
       />
@@ -220,5 +228,96 @@ describe('API key group combobox Auto effect', () => {
     expect(autoOption.querySelector('[data-auto-group-flow-border]')).toBe(null)
     expect(within(autoOption).getByText('Auto')).toBeInTheDocument()
     setReducedMotion(false)
+  })
+})
+
+describe('API key group service badges', () => {
+  test.each<[GroupServiceType, string]>([
+    ['self_operated', 'Self-operated'],
+    ['mixed', 'Mixed'],
+    ['integrated', 'Integrated'],
+  ])(
+    'shows the %s badge before the description in the selected group and menu',
+    (serviceType, label) => {
+      render(
+        <Harness
+          initialValue='official'
+          groupOptions={[
+            {
+              value: 'official',
+              label: 'official',
+              desc: 'Reliable service',
+              serviceType,
+            },
+          ]}
+        />
+      )
+
+      const selectedBadge = within(getTrigger()).getByText(label)
+      expect(selectedBadge).toHaveAttribute(
+        'data-group-service-type',
+        serviceType
+      )
+      expect(selectedBadge.nextElementSibling).toHaveTextContent(
+        'Reliable service'
+      )
+
+      fireEvent.click(getTrigger())
+      const option = getCommandItem('Reliable service')
+      const optionBadge = within(option).getByText(label)
+      expect(optionBadge.nextElementSibling).toHaveTextContent(
+        'Reliable service'
+      )
+      expect(option).toHaveAttribute('aria-selected', 'true')
+    }
+  )
+
+  test('keeps a service badge visible when a group has no description', () => {
+    render(
+      <Harness
+        initialValue='official'
+        groupOptions={[
+          {
+            value: 'official',
+            label: 'official',
+            serviceType: 'self_operated',
+          },
+        ]}
+      />
+    )
+    expect(within(getTrigger()).getByText('Self-operated')).toBeVisible()
+  })
+
+  test('selecting a typed group updates its badge and switching language translates it', async () => {
+    render(
+      <Harness
+        initialValue='official'
+        groupOptions={[
+          {
+            value: 'official',
+            label: 'official',
+            desc: 'Reliable service',
+            serviceType: 'self_operated',
+          },
+          {
+            value: 'community',
+            label: 'community',
+            desc: 'External service',
+            serviceType: 'integrated',
+          },
+        ]}
+      />
+    )
+
+    fireEvent.click(getTrigger())
+    fireEvent.click(getCommandItem('External service'))
+    expect(getTrigger()).toHaveAttribute('aria-expanded', 'false')
+    expect(within(getTrigger()).getByText('Integrated')).toBeVisible()
+    expect(screen.getByTestId('selected-group')).toHaveTextContent('community')
+
+    i18n.addResourceBundle('zhCN', 'translation', zh.translation)
+    await act(() => i18n.changeLanguage('zhCN'))
+    expect(await within(getTrigger()).findByText('对接')).toBeVisible()
+    await act(() => i18n.changeLanguage('en'))
   })
 })

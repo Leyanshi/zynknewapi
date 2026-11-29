@@ -38,6 +38,8 @@ For commercial licensing, please contact support@quantumnous.com
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { GroupMultiplierBadge } from '@/components/group-badge'
+import { GroupServiceBadge } from '@/components/group-service-badge'
 import { Button } from '@/components/ui/button'
 import {
   Command,
@@ -60,6 +62,8 @@ import {
   PopoverTrigger,
 } from '@/components/ui/popover'
 import { useIsMobile } from '@/hooks/use-mobile'
+import type { GroupServiceType } from '@/lib/group-service-types'
+import { translateServerText } from '@/lib/server-error-message'
 import { cn } from '@/lib/utils'
 
 import { formatGroupDetail } from './model-group-selector/group-detail'
@@ -81,6 +85,7 @@ interface GroupOption {
   ratio?: number | string
   desc?: string
   description?: string
+  serviceType?: GroupServiceType
 }
 
 interface ModelSelectorProps {
@@ -689,11 +694,19 @@ export const ModelGroupSelector: React.FC<ModelGroupSelectorProps> = ({
       >
         {groups.map((group) => {
           const isSelected = selectedGroup === group.value
+          const description = group.desc
+            ? translateServerText(t, group.desc)
+            : group.description
+          const ratio =
+            typeof group.ratio === 'number' ? group.ratio : undefined
+          const ratioLabel = group.ratio === 'auto' ? t('Auto') : undefined
+          const hasRatio = ratio !== undefined || !!ratioLabel
 
           return (
-            <button
+            <Button
+              aria-pressed={isSelected}
               className={cn(
-                'flex min-w-0 items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-[12px] leading-4 transition-colors',
+                'h-auto min-w-0 items-start justify-between gap-1 rounded-md px-2 py-2 text-start text-xs leading-4 whitespace-normal',
                 isSelected
                   ? 'bg-primary/10 text-foreground'
                   : 'text-muted-foreground hover:bg-accent hover:text-foreground'
@@ -703,17 +716,46 @@ export const ModelGroupSelector: React.FC<ModelGroupSelectorProps> = ({
               onClick={() => handleGroupChange(group.value)}
               ref={isSelected ? selectedGroupOptionRef : undefined}
               type='button'
+              variant='ghost'
             >
-              <span className='min-w-0 truncate font-medium'>
-                {group.label}
+              <span className='min-w-0 flex-1 space-y-1'>
+                <span
+                  className='block truncate font-medium'
+                  title={group.label}
+                >
+                  {group.label}
+                </span>
+                {(group.serviceType || hasRatio) && (
+                  <span className='flex flex-wrap items-center gap-1'>
+                    {group.serviceType && (
+                      <GroupServiceBadge serviceType={group.serviceType} />
+                    )}
+                    {hasRatio && (
+                      <GroupMultiplierBadge
+                        className='h-4 min-w-0 text-[10px]'
+                        ratio={ratio}
+                        label={ratioLabel}
+                      />
+                    )}
+                  </span>
+                )}
+                {description && (
+                  <span
+                    className='text-muted-foreground line-clamp-2 text-[11px] leading-tight font-normal [overflow-wrap:anywhere]'
+                    title={description}
+                  >
+                    {description}
+                  </span>
+                )}
               </span>
               <Check
+                aria-hidden='true'
                 className={cn(
-                  'size-3.5 shrink-0',
+                  'mt-px size-3.5 shrink-0',
                   isSelected ? 'opacity-100' : 'opacity-0'
                 )}
               />
-            </button>
+            </Button>
           )
         })}
       </div>

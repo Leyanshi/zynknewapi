@@ -202,6 +202,11 @@ func UpdateOption(c *gin.Context) {
 		option.Value = fmt.Sprintf("%v", option.Value)
 	}
 	switch option.Key {
+	case setting.GroupServiceTypesOption:
+		if c.GetInt("role") != common.RoleRootUser {
+			common.ApiErrorStatus(c, http.StatusForbidden, common.NewMessage("Only root users can configure group service types"))
+			return
+		}
 	case model.AffiliateCashbackOption:
 		if c.GetInt("role") != common.RoleRootUser {
 			common.ApiErrorMsg(c, "only root can configure recharge cashback")

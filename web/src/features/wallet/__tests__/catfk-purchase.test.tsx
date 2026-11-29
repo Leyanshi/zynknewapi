@@ -55,6 +55,12 @@ function setup(
     syncFail?: boolean
     directFail?: boolean
     paidWithoutDelivery?: boolean
+    coupon?: {
+      available: number
+      discount: number
+      total: number
+      orderTotal?: number
+    }
   } = {}
 ) {
   const popup = {
@@ -66,6 +72,28 @@ function setup(
   vi.spyOn(window, 'open').mockReturnValue(
     options.blocked ? null : (popup as unknown as Window)
   )
+  const goods = options.empty
+    ? []
+    : [
+        {
+          goods_key: 'credit',
+          name: 'Wallet credit',
+          price: 1,
+          description: '<p>Help</p>',
+          contact_format: 'any',
+          coupon_status: 1,
+          extend: { stock_count: 5, limit_count: 1 },
+        },
+        {
+          goods_key: 'empty',
+          name: 'Sold out',
+          price: 2,
+          description: '',
+          contact_format: 'any',
+          extend: { stock_count: 0, limit_count: 1 },
+        },
+      ]
+  const channels = [{ id: 1, show_name: 'Alipay' }]
   vi.spyOn(api, 'get').mockImplementation(async (url) => {
     if (options.fail && String(url).endsWith('/catalog')) {
       throw new Error('network unavailable')
@@ -76,27 +104,9 @@ function setup(
           success: true,
           data: {
             enabled: true,
-            goods: options.empty
-              ? []
-              : [
-                  {
-                    goods_key: 'credit',
-                    name: 'Wallet credit',
-                    price: 1,
-                    description: '<p>Help</p>',
-                    contact_format: 'any',
-                    extend: { stock_count: 5, limit_count: 1 },
-                  },
-                  {
-                    goods_key: 'empty',
-                    name: 'Sold out',
-                    price: 2,
-                    description: '',
-                    contact_format: 'any',
-                    extend: { stock_count: 0, limit_count: 1 },
-                  },
-                ],
-            channels: [{ id: 1, show_name: 'Alipay' }],
+            shop_token: options.coupon ? 'public-shop' : undefined,
+            goods,
+            channels,
           },
         },
       }
@@ -115,10 +125,35 @@ function setup(
       if (options.syncFail) throw new Error('sync unavailable')
       return { data: { success: true, data: options.syncOrders?.[0] ?? order } }
     }
+    if (options.coupon && String(url).endsWith('/orders')) {
+      return { data: { success: true, data: { ...order, status: 'creating' } } }
+    }
     return { data: { success: true, data: order } }
   })
-  const direct = vi.fn().mockImplementation(async () => {
+  const direct = vi.fn().mockImplementation(async (url: string) => {
     if (options.directFail) throw new TypeError('Failed to fetch')
+    const coupon = options.coupon
+    if (coupon) {
+      const orderTotal = coupon.orderTotal ?? coupon.total
+      const responses: Record<string, unknown> = {
+        'Shop/goodsList': { list: goods },
+        'Shop/getUserChannel': channels,
+        'Shop/getGoodsPrice': {
+          coupon_available: coupon.available,
+          coupon_price: String(coupon.discount),
+          total_amount: String(coupon.total),
+        },
+        'Pay/order': {
+          trade_no: 'remote-one',
+          payurl: orderTotal === 0 ? undefined : order.pay_url,
+          total_amount: orderTotal,
+        },
+      }
+      const data = responses[url.split('/shopApi/')[1]]
+      if (data) {
+        return { ok: true, json: async () => ({ code: 1, data }) }
+      }
+    }
     return {
       ok: true,
       json: async () => ({
@@ -126,7 +161,9 @@ function setup(
         data: {
           trade_no: order.trade_no,
           status:
-            options.syncOrders || options.syncFail || options.paidWithoutDelivery
+            options.syncOrders ||
+            options.syncFail ||
+            options.paidWithoutDelivery
               ? 1
               : 0,
           quantity: 1,
@@ -158,6 +195,97 @@ it('blocks sold-out products and does not create an order when the browser block
   fireEvent.click(screen.getByRole('button', { name: /Wallet credit/ }))
   fireEvent.click(screen.getByRole('button', { name: 'Buy and Pay' }))
   expect(post).not.toHaveBeenCalled()
+})
+
+it.each([
+  { discount: 0.2, total: 0.8 },
+  { discount: 1, total: 0 },
+])(
+  'checks out at the quoted coupon price ¥$total',
+  async ({ discount, total }) => {
+    const { direct, popup, post } = setup({
+      coupon: { available: 1, discount, total },
+    })
+    fireEvent.click(
+      await screen.findByRole('button', { name: /Wallet credit/ })
+    )
+    const code = screen.getByRole('textbox', { name: 'Coupon code (optional)' })
+    fireEvent.change(code, { target: { value: '  Wallet20  ' } })
+    expect(screen.getByRole('button', { name: 'Buy and Pay' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
+    expect(await screen.findByText(`¥${total}`)).toBeVisible()
+
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: total === 0 ? 'Place Order' : 'Buy and Pay',
+      })
+    )
+    await waitFor(() =>
+      expect(direct).toHaveBeenCalledWith(
+        'https://catfk.com/shopApi/Order/info',
+        expect.anything()
+      )
+    )
+    for (const endpoint of ['Shop/getGoodsPrice', 'Pay/order']) {
+      expect(direct).toHaveBeenCalledWith(
+        `https://catfk.com/shopApi/${endpoint}`,
+        expect.objectContaining({
+          body: expect.stringContaining('"coupon_code":"Wallet20"'),
+        })
+      )
+    }
+    expect(post).toHaveBeenCalledWith('/api/user/catfk/orders', {
+      goods_key: 'credit',
+      channel_id: 1,
+    })
+    if (total === 0) {
+      expect(window.open).not.toHaveBeenCalled()
+    } else {
+      expect(popup.location.replace).toHaveBeenCalledWith(order.pay_url)
+    }
+  }
+)
+
+it('does not create an order for an unavailable coupon', async () => {
+  const { post } = setup({ coupon: { available: 0, discount: 0, total: 1 } })
+  fireEvent.click(await screen.findByRole('button', { name: /Wallet credit/ }))
+  const code = screen.getByRole('textbox', { name: 'Coupon code (optional)' })
+  fireEvent.change(code, { target: { value: 'EXPIRED' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
+
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'This coupon is invalid or unavailable.'
+  )
+  expect(code).toBeInvalid()
+  expect(screen.getByRole('button', { name: 'Buy and Pay' })).toBeDisabled()
+  expect(post).not.toHaveBeenCalled()
+
+  fireEvent.change(code, { target: { value: '' } })
+  expect(screen.getByRole('button', { name: 'Buy and Pay' })).toBeEnabled()
+})
+
+it('does not open payment if CatFK increases the total after applying a coupon', async () => {
+  const { post, popup } = setup({
+    coupon: { available: 1, discount: 0.2, total: 0.8, orderTotal: 1 },
+  })
+  fireEvent.click(await screen.findByRole('button', { name: /Wallet credit/ }))
+  fireEvent.change(
+    screen.getByRole('textbox', { name: 'Coupon code (optional)' }),
+    {
+      target: { value: 'Wallet20' },
+    }
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
+  await screen.findByText('¥0.8')
+  fireEvent.click(screen.getByRole('button', { name: 'Buy and Pay' }))
+
+  await waitFor(() => expect(popup.close).toHaveBeenCalledOnce())
+  expect(popup.location.replace).not.toHaveBeenCalled()
+  expect(post).not.toHaveBeenCalledWith(
+    '/api/user/catfk/orders/order-one/bind',
+    expect.anything()
+  )
+  expect(screen.getByRole('button', { name: 'Buy and Pay' })).toBeDisabled()
 })
 
 it.each(['manual', 'redeemed'])(

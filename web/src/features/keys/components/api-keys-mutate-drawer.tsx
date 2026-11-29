@@ -66,6 +66,7 @@ import { RelatedPolicyLink } from '@/features/system-settings/request-policies/r
 import { useStatus } from '@/hooks/use-status'
 import { getUserModels, getUserGroups } from '@/lib/api'
 import { getCurrencyDisplay, getCurrencyLabel } from '@/lib/currency'
+import { isGroupServiceType } from '@/lib/group-service-types'
 import { handleServerError } from '@/lib/handle-server-error'
 import {
   requireServerSuccess,
@@ -168,6 +169,9 @@ export function ApiKeysMutateDrawer({
         value: key,
         label: key,
         desc: info.desc ? translateServerText(t, info.desc) : key,
+        serviceType: isGroupServiceType(info.service_type)
+          ? info.service_type
+          : undefined,
         ratio: info.ratio,
       })),
     [groupsData, t]

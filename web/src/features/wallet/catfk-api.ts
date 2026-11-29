@@ -12,6 +12,7 @@ export interface CatfkGoods {
   price: number
   description: string
   contact_format: string
+  coupon_status?: number | string
   extend: { stock_count: number; limit_count: number }
 }
 
@@ -67,7 +68,7 @@ export async function getCatfkCatalog(): Promise<CatfkCatalog> {
       { token: config.shop_token }
     ),
   ])
-  return { enabled: true, goods, channels }
+  return { ...config, goods, channels }
 }
 
 export async function getCatfkOrders(): Promise<CatfkOrder[]> {
@@ -84,6 +85,7 @@ async function catfkRequest<T>(
   endpoint:
     | 'Shop/goodsList'
     | 'Shop/getUserChannel'
+    | 'Shop/getGoodsPrice'
     | 'Pay/order'
     | 'Order/info',
   visitor: string,
@@ -115,6 +117,38 @@ async function catfkRequest<T>(
     throw createServerError({ message: result.msg }, t('Something went wrong!'))
   }
   return result.data
+}
+
+function parseCatfkAmount(amount: unknown): number | undefined {
+  if (
+    typeof amount !== 'number' &&
+    (typeof amount !== 'string' || !amount.trim())
+  ) {
+    return undefined
+  }
+  const value = Number(amount)
+  return Number.isFinite(value) && value >= 0 ? value : undefined
+}
+
+export async function getCatfkCouponQuote(request: {
+  goods_key: string
+  channel_id: number
+  coupon_code: string
+}): Promise<{ discount: number; total: number }> {
+  const quote = await catfkRequest<{
+    coupon_available: number | string
+    coupon_price: number | string
+    total_amount: number | string
+  }>('Shop/getGoodsPrice', 'new-api-catalog', { ...request, quantity: 1 })
+  if (quote.coupon_available !== 1 && quote.coupon_available !== '1') {
+    throw createServerError({}, t('This coupon is invalid or unavailable.'))
+  }
+  const discount = parseCatfkAmount(quote.coupon_price)
+  const total = parseCatfkAmount(quote.total_amount)
+  if (discount === undefined || total === undefined) {
+    throw createServerError({}, t('Something went wrong!'))
+  }
+  return { discount, total }
 }
 
 export interface CatfkDelivery {
@@ -180,34 +214,53 @@ export async function createCatfkOrder(request: {
   channel_id: number
   name?: string
   instructions?: string
-}): Promise<CatfkOrder> {
+  coupon?: { code: string; quotedTotal: number }
+}): Promise<{ order: CatfkOrder; requiresPayment: boolean }> {
   const response = await api.post('/api/user/catfk/orders', {
     goods_key: request.goods_key,
     channel_id: request.channel_id,
   })
-  const draft: { id: string; status: string; query_password: string } =
-    requireServerSuccess(response.data).data
+  const draft = requireServerSuccess(response.data).data as
+    | CatfkOrder
+    | { id: string; status: 'creating'; query_password: string }
   // Compatibility with the previously deployed server-created checkout.
   if (draft.status !== 'creating') {
-    return requireServerSuccess(response.data).data
-  }
-  const remote = await catfkRequest<{ trade_no: string; payurl: string }>(
-    'Pay/order',
-    draft.id,
-    {
-      goods_key: request.goods_key,
-      quantity: 1,
-      channel_id: request.channel_id,
-      contact: draft.id,
-      query_password: draft.query_password,
-      coupon_code: '',
-      select_cards_ids: [],
-      extend: {},
+    if (request.coupon) {
+      throw createServerError({}, t('Something went wrong!'))
     }
-  )
-  const payURL = new URL(remote.payurl)
+    return { order: draft, requiresPayment: true }
+  }
+  const remote = await catfkRequest<{
+    trade_no: string
+    payurl?: string
+    total_amount?: number | string
+  }>('Pay/order', draft.id, {
+    goods_key: request.goods_key,
+    quantity: 1,
+    channel_id: request.channel_id,
+    contact: draft.id,
+    query_password: draft.query_password,
+    coupon_code: request.coupon?.code ?? '',
+    select_cards_ids: [],
+    extend: {},
+  })
+  const total = parseCatfkAmount(remote.total_amount)
   if (
-    payURL.origin !== 'https://catfk.com' ||
+    request.coupon &&
+    (total === undefined || total > request.coupon.quotedTotal)
+  ) {
+    throw createServerError(
+      {},
+      t('The checkout amount changed. Apply the coupon again.')
+    )
+  }
+  const requiresPayment = total !== 0
+  const paymentLink = requiresPayment
+    ? remote.payurl
+    : `https://catfk.com/shopApi/Pay/payment?${new URLSearchParams({ trade_no: remote.trade_no })}`
+  const payURL = paymentLink ? new URL(paymentLink) : null
+  if (
+    payURL?.origin !== 'https://catfk.com' ||
     payURL.username ||
     payURL.password ||
     payURL.pathname !== '/shopApi/Pay/payment' ||
@@ -220,10 +273,10 @@ export async function createCatfkOrder(request: {
     `/api/user/catfk/orders/${encodeURIComponent(draft.id)}/bind`,
     {
       trade_no: remote.trade_no,
-      pay_url: remote.payurl,
+      pay_url: paymentLink,
       name: request.name,
       instructions: request.instructions,
     }
   )
-  return requireServerSuccess(bound.data).data
+  return { order: requireServerSuccess(bound.data).data, requiresPayment }
 }

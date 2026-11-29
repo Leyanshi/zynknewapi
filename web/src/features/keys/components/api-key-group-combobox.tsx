@@ -20,6 +20,10 @@ import { Check, ChevronsUpDown } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import {
+  GroupServiceBadge,
+  type GroupServiceType,
+} from '@/components/group-service-badge'
 import { Button } from '@/components/ui/button'
 import {
   Command,
@@ -48,6 +52,7 @@ export type ApiKeyGroupOption = {
   label: string
   desc?: string
   ratio?: number | string
+  serviceType?: GroupServiceType
 }
 
 type ApiKeyGroupComboboxProps = {
@@ -123,9 +128,12 @@ export function ApiKeyGroupCombobox({
             <span className='block truncate font-medium'>
               {selectedOption?.label || placeholder || t('Select a group')}
             </span>
-            {selectedOption?.desc && (
-              <span className='text-muted-foreground block truncate text-[11px] sm:text-xs'>
-                {selectedOption.desc}
+            {(selectedOption?.desc || selectedOption?.serviceType) && (
+              <span className='text-muted-foreground flex min-w-0 items-center gap-1.5 text-[11px] sm:text-xs'>
+                {selectedOption.serviceType && (
+                  <GroupServiceBadge serviceType={selectedOption.serviceType} />
+                )}
+                <span className='min-w-0 truncate'>{selectedOption.desc}</span>
               </span>
             )}
           </span>
@@ -191,9 +199,16 @@ export function ApiKeyGroupCombobox({
                       <span className='block truncate font-medium'>
                         {option.label}
                       </span>
-                      {option.desc && (
-                        <span className='text-muted-foreground block truncate text-xs'>
-                          {option.desc}
+                      {(option.desc || option.serviceType) && (
+                        <span className='text-muted-foreground flex min-w-0 items-center gap-1.5 text-xs'>
+                          {option.serviceType && (
+                            <GroupServiceBadge
+                              serviceType={option.serviceType}
+                            />
+                          )}
+                          <span className='min-w-0 truncate'>
+                            {option.desc}
+                          </span>
                         </span>
                       )}
                     </span>

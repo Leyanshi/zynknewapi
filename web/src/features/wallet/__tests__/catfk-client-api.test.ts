@@ -76,9 +76,13 @@ it('creates the payable order in the browser and only binds its identity on the 
   })
   vi.stubGlobal('fetch', direct)
 
-  const order = await createCatfkOrder({ goods_key: 'credit', channel_id: 1 })
+  const { order, requiresPayment } = await createCatfkOrder({
+    goods_key: 'credit',
+    channel_id: 1,
+  })
 
   expect(order.status).toBe('pending')
+  expect(requiresPayment).toBe(true)
   expect(direct).toHaveBeenCalledWith(
     'https://catfk.com/shopApi/Pay/order',
     expect.objectContaining({
@@ -93,6 +97,7 @@ it('creates the payable order in the browser and only binds its identity on the 
     channel_id: 1,
     quantity: 1,
     query_password: 'order-query-secret',
+    coupon_code: '',
   })
   expect(post).toHaveBeenCalledWith(
     '/api/user/catfk/orders/local-order/bind',
