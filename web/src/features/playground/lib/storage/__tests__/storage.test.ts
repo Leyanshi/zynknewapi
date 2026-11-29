@@ -22,6 +22,7 @@ import { useAuthStore } from '@/stores/auth-store'
 
 import { STORAGE_KEYS } from '../../../constants'
 import type { Message } from '../../../types'
+import { createUserMessage } from '../../message/message-utils'
 import {
   clearPlaygroundData,
   loadConfig,
@@ -106,4 +107,30 @@ test('storage calls without a signed-in user do not persist shared data', () => 
   expect(loadMessages()).toBeNull()
   expect(loadParameterEnabled()).toEqual({})
   expect(localStorage.length).toBe(0)
+})
+
+test('saving history omits attachment data and attachment-only prompts', () => {
+  useAuthStore.getState().auth.setUser({ id: 1, username: 'A', role: 1 })
+  const photo = {
+    id: 'photo',
+    name: 'private.png',
+    part: {
+      type: 'image_url' as const,
+      image_url: { url: 'data:image/png;base64,aW1hZ2U=' },
+    },
+  }
+  const prompt = createUserMessage('Describe this', 1, [photo])
+  saveMessages([prompt, createUserMessage('', 2, [photo])])
+
+  expect(localStorage.getItem(`${STORAGE_KEYS.MESSAGES}:1`)).not.toContain(
+    photo.name
+  )
+  expect(loadMessages()).toEqual([
+    {
+      key: prompt.key,
+      from: 'user',
+      createdAt: 1,
+      versions: prompt.versions,
+    },
+  ])
 })

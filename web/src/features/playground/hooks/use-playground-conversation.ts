@@ -17,6 +17,8 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { useCallback, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
 
 import {
   appendUserMessagePair,
@@ -24,7 +26,11 @@ import {
   createRegeneratedMessages,
   removeMessageByKey,
 } from '../lib'
-import type { Message } from '../types'
+import {
+  getAttachmentContextSize,
+  MAX_ATTACHMENT_CONTEXT_CHARS,
+} from '../lib/input/attachment-utils'
+import type { Message, PlaygroundAttachment } from '../types'
 
 type UsePlaygroundConversationOptions = {
   messages: Message[]
@@ -39,17 +45,38 @@ export function usePlaygroundConversation({
   updateMessages,
   sendChat,
 }: UsePlaygroundConversationOptions) {
+  const { t } = useTranslation()
   const [editingMessageKey, setEditingMessageKey] = useState<string | null>(
     null
   )
 
   const handleSendMessage = useCallback(
-    (text: string) => {
-      const nextMessages = appendUserMessagePair(messages, text)
+    (text: string, attachments: PlaygroundAttachment[] = []): boolean => {
+      if (attachments.length) {
+        const currentSize = messages.reduce(
+          (size, message) =>
+            size + getAttachmentContextSize(message.attachments ?? []),
+          0
+        )
+        if (
+          currentSize + getAttachmentContextSize(attachments) >
+          MAX_ATTACHMENT_CONTEXT_CHARS
+        ) {
+          toast.error(
+            t(
+              'Too many attachments in this chat. Delete messages with attachments or clear the chat.'
+            )
+          )
+          return false
+        }
+      }
+
+      const nextMessages = appendUserMessagePair(messages, text, attachments)
       updateMessages(nextMessages)
       sendChat(nextMessages)
+      return true
     },
-    [messages, updateMessages, sendChat]
+    [messages, updateMessages, sendChat, t]
   )
 
   const handleRegenerateMessage = useCallback(

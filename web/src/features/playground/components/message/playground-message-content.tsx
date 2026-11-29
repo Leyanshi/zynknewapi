@@ -16,6 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { FileIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -38,6 +39,7 @@ import {
   SourcesContent,
   SourcesTrigger,
 } from '@/components/ai-elements/sources'
+import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
 
 import { MESSAGE_STATUS } from '../../constants'
@@ -80,6 +82,7 @@ export function PlaygroundMessageContent({
     sources,
   } = getMessageContentState(message, versionContent)
   const isError = isErrorMessage(message)
+  const attachments = message.attachments ?? []
   const isMessageFinal =
     message.status !== MESSAGE_STATUS.LOADING &&
     message.status !== MESSAGE_STATUS.STREAMING
@@ -134,30 +137,60 @@ export function PlaygroundMessageContent({
         </>
       )}
 
-      {!isError && showMessageContent && (
+      {attachments.length > 0 && (
+        <ul
+          aria-label={t('Attachments')}
+          className='mb-2 flex max-w-full flex-wrap gap-2'
+        >
+          {attachments.map(({ id, name, part }) => (
+            <li className='max-w-full min-w-0' key={id}>
+              {part.type === 'image_url' ? (
+                <img
+                  alt={name}
+                  className='border-border max-h-48 max-w-full rounded-lg border object-contain'
+                  loading='lazy'
+                  src={part.image_url.url}
+                />
+              ) : (
+                <Badge variant='secondary' className='max-w-full'>
+                  <FileIcon aria-hidden='true' />
+                  <span className='truncate' title={name}>
+                    {name}
+                  </span>
+                </Badge>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {!isError &&
+        showMessageContent &&
+        (isSourceVisible ? (
+          <CodeBlock
+            code={versionContent}
+            className='my-0 group-[.is-assistant]:w-full group-[.is-assistant]:max-w-[78ch]'
+            collapsedLines={24}
+            defaultCollapsed={false}
+            language='markdown'
+            maxExpandedLines={48}
+            showLineNumbers
+            showToolbar
+            title={t('Raw response')}
+          >
+            <CodeBlockCopyButton />
+          </CodeBlock>
+        ) : (
+          <MessageContent
+            variant='flat'
+            className={cn(getMessageContentStyles())}
+          >
+            <Response final={isMessageFinal}>{displayContent}</Response>
+          </MessageContent>
+        ))}
+
+      {!isError && (showMessageContent || attachments.length > 0) && (
         <>
-          {isSourceVisible ? (
-            <CodeBlock
-              code={versionContent}
-              className='my-0 group-[.is-assistant]:w-full group-[.is-assistant]:max-w-[78ch]'
-              collapsedLines={24}
-              defaultCollapsed={false}
-              language='markdown'
-              maxExpandedLines={48}
-              showLineNumbers
-              showToolbar
-              title={t('Raw response')}
-            >
-              <CodeBlockCopyButton />
-            </CodeBlock>
-          ) : (
-            <MessageContent
-              variant='flat'
-              className={cn(getMessageContentStyles())}
-            >
-              <Response final={isMessageFinal}>{displayContent}</Response>
-            </MessageContent>
-          )}
           <MessageMetadata alignment={alignment} message={message} />
           {actions}
         </>

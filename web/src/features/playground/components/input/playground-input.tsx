@@ -18,19 +18,29 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
 
 import {
   PromptInput,
+  PromptInputAttachment,
+  PromptInputAttachments,
   PromptInputFooter,
   PromptInputTextarea,
   type PromptInputMessage,
+  usePromptInputAttachments,
 } from '@/components/ai-elements/prompt-input'
 
-import { getSubmittableInputText } from '../../lib'
+import {
+  FILE_ACCEPT,
+  MAX_ATTACHMENTS,
+  MAX_ATTACHMENT_BYTES,
+  toPlaygroundAttachment,
+} from '../../lib/input/attachment-utils'
 import type {
   ModelOption,
   GroupOption,
   ParameterEnabled,
+  PlaygroundAttachment,
   PlaygroundConfig,
 } from '../../types'
 import { PlaygroundInputControls } from './playground-input-controls'
@@ -38,7 +48,7 @@ import { PlaygroundInputTools } from './playground-input-tools'
 
 interface PlaygroundInputProps {
   config: PlaygroundConfig
-  onSubmit: (text: string) => void
+  onSubmit: (text: string, attachments: PlaygroundAttachment[]) => boolean
   onStop?: () => void
   disabled?: boolean
   isGenerating?: boolean
@@ -60,6 +70,29 @@ interface PlaygroundInputProps {
     value: boolean
   ) => void
   parameterEnabled: ParameterEnabled
+}
+
+function AttachmentDraft() {
+  const { t } = useTranslation()
+  const { files } = usePromptInputAttachments()
+  if (files.length === 0) return null
+
+  return (
+    <div
+      aria-label={t('Attachments')}
+      role='group'
+      className='w-full space-y-2 px-5 pt-4'
+    >
+      <div className='flex flex-wrap gap-2'>
+        <PromptInputAttachments>
+          {(file) => <PromptInputAttachment data={file} />}
+        </PromptInputAttachments>
+      </div>
+      <p className='text-muted-foreground text-xs'>
+        {t('Attachments are not saved in browser history.')}
+      </p>
+    </div>
+  )
 }
 
 export function PlaygroundInput({
@@ -84,21 +117,56 @@ export function PlaygroundInput({
   const { t } = useTranslation()
   const [text, setText] = useState('')
 
-  const handleSubmit = (message: PromptInputMessage) => {
-    const submittableText = getSubmittableInputText(message, disabled)
-
-    if (!submittableText) return
-    onSubmit(submittableText)
+  const handleSubmit = (message: PromptInputMessage): boolean => {
+    const draft = message.text ?? ''
+    if (
+      disabled ||
+      !modelValue ||
+      !models.length ||
+      (!draft.trim() && !message.files?.length)
+    ) {
+      return false
+    }
+    let attachments: PlaygroundAttachment[]
+    try {
+      attachments = (message.files ?? []).map(toPlaygroundAttachment)
+    } catch {
+      toast.error(
+        t(
+          'Could not read the attachment. Text files must be UTF-8 and no larger than 128 KB.'
+        )
+      )
+      return false
+    }
+    if (!onSubmit(draft, attachments)) return false
     setText('')
+    return true
   }
 
   return (
     <div className='grid shrink-0 gap-4 px-1 md:pb-4'>
       <PromptInput
+        accept={FILE_ACCEPT}
         className='relative'
+        disabled={disabled}
         groupClassName='bg-background/95 dark:bg-background/80 border-border/70 shadow-[0_18px_60px_-32px_rgba(0,0,0,0.65)] ring-1 ring-foreground/5 rounded-xl overflow-hidden transition-all duration-200 focus-within:border-primary/45 focus-within:ring-primary/15 focus-within:shadow-[0_22px_70px_-34px_rgba(0,0,0,0.75)]'
+        maxFiles={MAX_ATTACHMENTS}
+        maxFileSize={MAX_ATTACHMENT_BYTES}
+        multiple
+        onError={({ code, message }) => {
+          if (code === 'accept') {
+            toast.error(
+              t('Choose a PDF, text file, or JPEG, PNG, WebP, or GIF image.')
+            )
+          } else if (code === 'max_file_size') {
+            toast.error(t('Each attachment must be 5 MB or smaller.'))
+          } else {
+            toast.error(message)
+          }
+        }}
         onSubmit={handleSubmit}
       >
+        <AttachmentDraft />
         <PromptInputTextarea
           autoComplete='off'
           autoCorrect='off'

@@ -22,6 +22,8 @@ type InputControlStateOptions = {
   disabled?: boolean
   groups: GroupOption[]
   hasStopHandler: boolean
+  hasAttachments?: boolean
+  hasSelectedModel: boolean
   isGenerating?: boolean
   isModelLoading?: boolean
   models: ModelOption[]
@@ -34,25 +36,12 @@ type InputControlState = {
   shouldShowStop: boolean
 }
 
-type SubmittableInputMessage = {
-  text?: string | null
-}
-
-export function getSubmittableInputText(
-  message: SubmittableInputMessage,
-  disabled?: boolean
-): string | null {
-  if (disabled || !message.text?.trim()) {
-    return null
-  }
-
-  return message.text
-}
-
 export function getInputControlState({
   disabled,
   groups,
   hasStopHandler,
+  hasAttachments,
+  hasSelectedModel,
   isGenerating,
   isModelLoading,
   models,
@@ -61,7 +50,11 @@ export function getInputControlState({
   const hasModels = models.length > 0
 
   return {
-    canSubmit: !disabled && hasModels && text.trim().length > 0,
+    canSubmit:
+      !disabled &&
+      hasModels &&
+      hasSelectedModel &&
+      (Boolean(hasAttachments) || text.trim().length > 0),
     isSelectorDisabled: disabled || isModelLoading || groups.length === 0,
     shouldShowStop: Boolean(isGenerating && hasStopHandler),
   }

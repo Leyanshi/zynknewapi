@@ -34,7 +34,7 @@ export function getMessageEditorState(
   const hasChanged = editText !== originalText
 
   return {
-    canSave: hasText && hasChanged,
+    canSave: (hasText || Boolean(message.attachments?.length)) && hasChanged,
     hasChanged,
     showSaveAndSubmit: message.from === MESSAGE_ROLES.USER,
   }
