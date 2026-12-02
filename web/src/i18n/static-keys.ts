@@ -24,6 +24,7 @@ export const STATIC_I18N_KEYS = [
   'Permission denied',
   'Chinese models',
   'Google',
+  'SpaceXSI',
   'Generic / Gemini',
   'GPT',
   'Cache reads',

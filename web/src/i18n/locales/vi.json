@@ -6303,6 +6303,7 @@
     "Source: global settings. Changes take effect after saving.": "Nguồn: cài đặt chung. Thay đổi có hiệu lực sau khi lưu.",
     "sources": "nguồn",
     "Space-separated OAuth scopes": "Phạm vi OAuth phân cách bằng dấu cách",
+    "SpaceXSI": "SpaceXSI",
     "Spark model version, e.g., v2.1 (version number in API URL)": "Phiên bản mô hình Spark, ví dụ: v2.1 (số phiên bản trong URL API)",
     "Spec": "Thông số",
     "Special billing expression": "Biểu thức tính phí đặc biệt",

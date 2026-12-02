@@ -6303,6 +6303,7 @@
     "Source: global settings. Changes take effect after saving.": "適用元：全体設定。変更は保存後に反映されます。",
     "sources": "ソース",
     "Space-separated OAuth scopes": "スペース区切りのOAuthスコープ",
+    "SpaceXSI": "SpaceXSI",
     "Spark model version, e.g., v2.1 (version number in API URL)": "Sparkモデルバージョン（例：v2.1、API URLのバージョン番号）",
     "Spec": "仕様",
     "Special billing expression": "特殊な課金式",

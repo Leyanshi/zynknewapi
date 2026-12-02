@@ -7,7 +7,7 @@ export const GROUP_VENDORS = [
     icons: ['DeepSeek.Color', 'Moonshot'],
   },
   { value: 'google', label: 'Google', icons: ['Gemini.Color'] },
-  { value: 'xai', label: 'xAI', icons: ['Grok'] },
+  { value: 'xai', label: 'SpaceXSI', icons: ['Grok'] },
   { value: 'other', label: 'Other', icons: [] },
 ] as const
 

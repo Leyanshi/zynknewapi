@@ -6303,6 +6303,7 @@
     "Source: global settings. Changes take effect after saving.": "來源：全域設定。修改後儲存生效。",
     "sources": "來源",
     "Space-separated OAuth scopes": "以空格分隔的OAuth作用域",
+    "SpaceXSI": "SpaceXSI",
     "Spark model version, e.g., v2.1 (version number in API URL)": "Spark 模型版本，例如 v2.1（API URL 中的版本號）",
     "Spec": "規格",
     "Special billing expression": "特殊收費表達式",

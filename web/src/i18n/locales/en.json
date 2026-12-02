@@ -6303,6 +6303,7 @@
     "Source: global settings. Changes take effect after saving.": "Source: global settings. Changes take effect after saving.",
     "sources": "sources",
     "Space-separated OAuth scopes": "Space-separated OAuth scopes",
+    "SpaceXSI": "SpaceXSI",
     "Spark model version, e.g., v2.1 (version number in API URL)": "Spark model version, e.g., v2.1 (version number in API URL)",
     "Spec": "Spec",
     "Special billing expression": "Special billing expression",
