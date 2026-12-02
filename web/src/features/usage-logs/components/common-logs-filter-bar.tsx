@@ -143,7 +143,13 @@ export function CommonLogsFilterBar<TData>(
       : Object.keys(userGroups?.data ?? {})
     return groups
       .filter((group) => group !== 'auto')
-      .map((group) => ({ label: group, value: group }))
+      .map((group) => ({
+        label:
+          (isAdmin
+            ? adminGroups?.group_names?.[group]
+            : userGroups?.data?.[group]?.name) || group,
+        value: group,
+      }))
   }, [isAdmin, adminGroups, userGroups])
 
   const searchState = useMemo<CommonLogDraft>(() => {

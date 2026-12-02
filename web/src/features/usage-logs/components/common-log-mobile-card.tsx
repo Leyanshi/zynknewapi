@@ -112,7 +112,7 @@ export function CommonLogMobileCard<TData>(props: {
     },
     group: {
       label: t('Group'),
-      value: group,
+      value: log.group_name || group,
       visible: displayable && props.cells.has('token_name') && !!group,
       sensitive: true,
     },
@@ -225,7 +225,8 @@ export function CommonLogMobileCard<TData>(props: {
             if (id === 'group') {
               fieldContent = (
                 <GroupBadge
-                  group={field.value}
+                  group={group}
+                  label={log.group_name}
                   type='text'
                   className='max-w-full text-sm'
                 />

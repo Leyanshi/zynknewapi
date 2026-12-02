@@ -39,6 +39,7 @@ const defaults = {
   TopupGroupRatio: '{"vip":1.2}',
   UserUsableGroups: '{"default":"Standard access","vip":"Premium access"}',
   GroupServiceTypes: '{}',
+  GroupMetadata: '{}',
   GroupGroupRatio: '{}',
   AutoGroups: '["default","vip"]',
   MaxTokenAutoGroups: 5,
@@ -51,6 +52,7 @@ const schema = z.object({
   TopupGroupRatio: z.string(),
   UserUsableGroups: z.string(),
   GroupServiceTypes: z.string(),
+  GroupMetadata: z.string(),
   GroupGroupRatio: z.string(),
   AutoGroups: z.string(),
   MaxTokenAutoGroups: positiveIntegerSchema('Enter a positive integer'),
@@ -81,7 +83,7 @@ function Fixture(props: {
 }
 
 describe('group settings workspace', () => {
-  it('saves service types and preserves them when a group is renamed or another group is removed', async () => {
+  it('renames the display name and assigns a vendor without changing routing keys or rules', async () => {
     const user = userEvent.setup()
     const onSave = vi.fn(async (_values: typeof defaults) => {})
     render(
@@ -89,6 +91,7 @@ describe('group settings workspace', () => {
         onSave={onSave}
         initial={{
           GroupServiceTypes: '{"default":"self_operated","vip":"mixed"}',
+          GroupGroupRatio: '{"default":{"vip":0.5}}',
         }}
       />
     )
@@ -99,6 +102,8 @@ describe('group settings workspace', () => {
       screen.getByRole('combobox', { name: 'Service type for vip' })
     )
     await user.click(screen.getByRole('option', { name: 'Integrated' }))
+    await user.click(screen.getAllByRole('combobox', { name: 'Vendor' })[1])
+    await user.click(screen.getByRole('option', { name: 'Anthropic' }))
     await user.clear(screen.getAllByRole('textbox', { name: 'Group name' })[1])
     await user.type(
       screen.getAllByRole('textbox', { name: 'Group name' })[1],
@@ -109,17 +114,25 @@ describe('group settings workspace', () => {
     expect(
       screen.getByRole('combobox', { name: 'Service type for partner' })
     ).toHaveTextContent('Integrated')
-    await user.click(screen.getAllByRole('button', { name: 'Delete' })[0])
     await user.click(
       screen.getByRole('button', { name: 'Save group settings' })
     )
     await waitFor(() => expect(onSave).toHaveBeenCalled())
     expect(JSON.parse(onSave.mock.calls[0][0].GroupServiceTypes)).toEqual({
-      partner: 'integrated',
+      default: 'self_operated',
+      vip: 'integrated',
     })
     expect(JSON.parse(onSave.mock.calls[0][0].GroupRatio)).toEqual({
-      partner: 0.8,
+      default: 1,
+      vip: 0.8,
     })
+    expect(JSON.parse(onSave.mock.calls[0][0].GroupMetadata)).toEqual({
+      vip: { name: 'partner', vendor: 'anthropic' },
+    })
+    expect(onSave.mock.calls[0][0].AutoGroups).toBe(defaults.AutoGroups)
+    expect(onSave.mock.calls[0][0].GroupGroupRatio).toBe(
+      '{"default":{"vip":0.5}}'
+    )
   })
 
   it('defaults existing and newly added groups to integrated and keeps service types while switching sections', async () => {
@@ -143,8 +156,11 @@ describe('group settings workspace', () => {
       screen.getByRole('button', { name: 'Save group settings' })
     )
     await waitFor(() => expect(onSave).toHaveBeenCalled())
-    expect(JSON.parse(onSave.mock.calls[0][0].GroupServiceTypes)).toEqual({
-      group_1: 'self_operated',
+    const saved = onSave.mock.calls[0][0]
+    const [newGroup] = Object.keys(JSON.parse(saved.GroupMetadata))
+    expect(newGroup).not.toBe('group_1')
+    expect(JSON.parse(saved.GroupServiceTypes)).toEqual({
+      [newGroup]: 'self_operated',
       default: 'integrated',
       vip: 'integrated',
     })
@@ -204,15 +220,25 @@ describe('group settings workspace', () => {
     )
     await waitFor(() => expect(onSave).toHaveBeenCalled())
     const saved = onSave.mock.calls[0][0]
+    const newIdentifiers = Object.entries<{ name: string }>(
+      JSON.parse(saved.GroupMetadata)
+    )
+    const [firstGroup = ''] =
+      newIdentifiers.find(([, metadata]) => metadata.name === 'group_1') ?? []
+    const [secondGroup = ''] =
+      newIdentifiers.find(([, metadata]) => metadata.name === 'group_2') ?? []
+    expect(firstGroup).toBeTruthy()
+    expect(secondGroup).toBeTruthy()
+    expect(firstGroup).not.toBe(secondGroup)
     expect(JSON.parse(saved.GroupRatio)).toEqual({
-      group_2: 1,
-      group_1: 1,
+      [secondGroup]: 1,
+      [firstGroup]: 1,
       default: 1,
       vip: 0.8,
     })
     expect(JSON.parse(saved.UserUsableGroups)).toEqual({
-      group_2: '',
-      group_1: '',
+      [secondGroup]: '',
+      [firstGroup]: '',
       default: 'Standard access',
       vip: 'Premium access',
     })

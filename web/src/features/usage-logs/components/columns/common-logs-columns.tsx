@@ -658,7 +658,7 @@ export function useCommonLogsColumns(
                 {group ? (
                   <GroupBadge
                     group={group}
-                    label={sensitiveVisible ? undefined : '••••'}
+                    label={sensitiveVisible ? log.group_name : '••••'}
                     type='text'
                     size='sm'
                     className='inline align-baseline text-xs leading-none [&>span]:leading-none'

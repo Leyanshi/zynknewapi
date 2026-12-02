@@ -70,6 +70,7 @@ type GroupFormValues = {
   TopupGroupRatio: string
   UserUsableGroups: string
   GroupServiceTypes: string
+  GroupMetadata: string
   GroupGroupRatio: string
   AutoGroups: string
   MaxTokenAutoGroups: number
@@ -172,6 +173,7 @@ export const GroupRatioForm = memo(function GroupRatioForm({
             topupGroupRatio={values.TopupGroupRatio ?? ''}
             userUsableGroups={values.UserUsableGroups ?? ''}
             groupServiceTypes={values.GroupServiceTypes ?? '{}'}
+            groupMetadata={values.GroupMetadata ?? '{}'}
             groupGroupRatio={values.GroupGroupRatio ?? ''}
             autoGroups={values.AutoGroups ?? ''}
             maxTokenAutoGroupsField={
@@ -330,6 +332,31 @@ export const GroupRatioForm = memo(function GroupRatioForm({
                   <FormDescription>
                     {t(
                       'Choose self_operated, mixed, or integrated for each group. Unconfigured groups use integrated.'
+                    )}
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name='GroupMetadata'
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>{t('Group names and vendors')}</FormLabel>
+                  <FormControl>
+                    <JsonCodeEditor
+                      value={field.value}
+                      onChange={field.onChange}
+                      name={field.name}
+                      onBlur={field.onBlur}
+                      textareaRef={field.ref}
+                    />
+                  </FormControl>
+                  <FormDescription>
+                    {t(
+                      'Change the display name, not the group identifier, to keep existing bindings.'
                     )}
                   </FormDescription>
                   <FormMessage />

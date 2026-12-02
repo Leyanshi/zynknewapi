@@ -49,6 +49,22 @@ const originalGet = apiClient.get
 const originalPost = apiClient.post
 let renderedDrawer: RenderedDrawer | null = null
 
+const userGroups = {
+  auto: { desc: 'Automatic routing', ratio: 'auto' },
+  default: {
+    desc: 'Standard access',
+    ratio: 1,
+    service_type: 'self_operated',
+    vendor: 'openai',
+  },
+  vip: {
+    name: 'Claude Priority',
+    desc: 'Priority access',
+    ratio: 2,
+    vendor: 'anthropic',
+  },
+}
+
 function installApiFixtures(createdPayloads: Array<Record<string, unknown>>) {
   apiClient.get = async (url) => {
     switch (url) {
@@ -60,15 +76,7 @@ function installApiFixtures(createdPayloads: Array<Record<string, unknown>>) {
         return {
           data: {
             success: true,
-            data: {
-              auto: { desc: 'Automatic routing', ratio: 'auto' },
-              default: {
-                desc: 'Standard access',
-                ratio: 1,
-                service_type: 'self_operated',
-              },
-              vip: { desc: 'Priority access', ratio: 2 },
-            },
+            data: userGroups,
           },
         }
       case '/api/token/auto-groups':
@@ -109,15 +117,7 @@ async function renderCreateDrawer(): Promise<void> {
     ['user-groups'],
     {
       success: true,
-      data: {
-        auto: { desc: 'Automatic routing', ratio: 'auto' },
-        default: {
-          desc: 'Standard access',
-          ratio: 1,
-          service_type: 'self_operated',
-        },
-        vip: { desc: 'Priority access', ratio: 2 },
-      },
+      data: userGroups,
     },
     { updatedAt: freshAt }
   )
@@ -214,6 +214,44 @@ afterEach(() => {
 })
 
 describe('API keys mutate drawer Auto group integration', () => {
+  test('filters only selectable groups by vendor and submits the underlying routing key', async () => {
+    const createdPayloads: Array<Record<string, unknown>> = []
+    installApiFixtures(createdPayloads)
+    await renderCreateDrawer()
+    const groupTrigger = getControlByLabel('Group')
+    const vendor = screen.getByRole('button', { name: 'Anthropic' })
+
+    fireEvent.click(groupTrigger)
+    expect(
+      screen.getByRole('option', { name: /Standard access/ })
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('option', { name: /Claude Priority/ })
+    ).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('option', { name: /Standard access/ }))
+
+    fireEvent.click(vendor)
+    expect(vendor).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(groupTrigger)
+    expect(
+      screen.queryByRole('option', { name: /Standard access/ })
+    ).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('option', { name: /Claude Priority/ }))
+
+    fireEvent.click(vendor)
+    expect(vendor).toHaveAttribute('aria-pressed', 'false')
+    fireEvent.click(groupTrigger)
+    expect(
+      screen.getByRole('option', { name: /Standard access/ })
+    ).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('option', { name: /Claude Priority/ }))
+    changeInput(getControlByLabel('Name'), 'claude-key')
+    fireEvent.click(findButton('Save changes', true))
+    await waitFor(() => expect(createdPayloads).toHaveLength(1))
+    expect(createdPayloads[0]?.group).toBe('vip')
+    expect(createdPayloads[0]).not.toHaveProperty('vendor')
+  })
+
   test('shows the server service type while keeping it out of the API key creation payload', async () => {
     const createdPayloads: Array<Record<string, unknown>> = []
     installApiFixtures(createdPayloads)
@@ -245,7 +283,7 @@ describe('API keys mutate drawer Auto group integration', () => {
       [
         ...document.querySelectorAll('[data-slot="global-auto-order-name"]'),
       ].map((item) => item.textContent)
-    ).toEqual(['vip', 'default'])
+    ).toEqual(['Claude Priority', 'default'])
     expect(findButton('Restore global Auto', true).disabled).toBe(true)
 
     changeInput(getControlByLabel('Name'), 'batch')

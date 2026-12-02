@@ -68,7 +68,7 @@ export async function getUserModels(group: string): Promise<ModelOption[]> {
 export async function getUserGroups(): Promise<GroupOption[]> {
   const response = requireServerSuccess(await getUserGroupDetails())
   return Object.entries(response.data ?? {}).map(([group, info]) => ({
-    label: group,
+    label: info.name || group,
     value: group,
     ratio: info.ratio,
     desc: info.desc,

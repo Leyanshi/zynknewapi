@@ -162,6 +162,7 @@ func InitOptionMap() {
 	common.OptionMap["GroupGroupRatio"] = ratio_setting.GroupGroupRatio2JSONString()
 	common.OptionMap["UserUsableGroups"] = setting.UserUsableGroups2JSONString()
 	common.OptionMap[setting.GroupServiceTypesOption] = setting.GroupServiceTypes2JSONString()
+	common.OptionMap[setting.GroupMetadataOption] = "{}"
 	common.OptionMap["CompletionRatio"] = ratio_setting.CompletionRatio2JSONString()
 	common.OptionMap["ImageRatio"] = ratio_setting.ImageRatio2JSONString()
 	common.OptionMap["AudioRatio"] = ratio_setting.AudioRatio2JSONString()
@@ -239,6 +240,10 @@ func SyncOptions(frequency int) {
 }
 
 func validateOptionValue(key string, value string) error {
+	if key == setting.GroupMetadataOption {
+		_, err := setting.ParseGroupMetadata(value)
+		return err
+	}
 	if key == setting.GroupServiceTypesOption {
 		_, err := setting.ParseGroupServiceTypes(value)
 		return err
@@ -296,7 +301,7 @@ func validateOptionValue(key string, value string) error {
 }
 
 func UpdateOption(key string, value string) error {
-	if key == setting.GroupServiceTypesOption {
+	if key == setting.GroupServiceTypesOption || key == setting.GroupMetadataOption {
 		return UpdateOptionsBulk(map[string]string{key: value})
 	}
 	if IsRequestPolicyOption(key) {
@@ -689,6 +694,8 @@ func updateOptionMap(key string, value string) (err error) {
 		err = setting.UpdateUserUsableGroupsByJSONString(value)
 	case setting.GroupServiceTypesOption:
 		err = setting.UpdateGroupServiceTypes(value)
+	case setting.GroupMetadataOption:
+		err = setting.UpdateGroupMetadata(value)
 	case "CompletionRatio":
 		err = ratio_setting.UpdateCompletionRatioByJSONString(value)
 	case "ModelPrice":

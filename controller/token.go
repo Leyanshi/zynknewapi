@@ -41,6 +41,7 @@ type tokenRequest struct {
 
 type tokenResponse struct {
 	*model.Token
+	GroupName  string   `json:"group_name,omitempty"`
 	AutoGroups []string `json:"auto_groups"`
 }
 
@@ -68,7 +69,7 @@ func buildMaskedTokenResponse(token *model.Token) *tokenResponse {
 	if len(autoGroups) == 0 {
 		autoGroups = nil
 	}
-	return &tokenResponse{Token: &maskedToken, AutoGroups: autoGroups}
+	return &tokenResponse{Token: &maskedToken, GroupName: setting.GetGroupMetadata(token.Group).Name, AutoGroups: autoGroups}
 }
 
 func buildMaskedTokenResponses(tokens []*model.Token) []*tokenResponse {

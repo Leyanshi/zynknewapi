@@ -61,8 +61,22 @@ export function useUpdateOption() {
       if (data.success) {
         // Always refresh system-options
         queryClient.invalidateQueries({ queryKey: ['system-options'] })
-        if (variables.key === 'GroupServiceTypes') {
+        if (
+          variables.key === 'GroupServiceTypes' ||
+          variables.key === 'GroupMetadata' ||
+          variables.key === 'GroupRatio' ||
+          variables.key === 'GroupGroupRatio' ||
+          variables.key === 'UserUsableGroups' ||
+          variables.key === 'group_ratio_setting.group_special_usable_group'
+        ) {
           queryClient.invalidateQueries({ queryKey: ['user-groups'] })
+          queryClient.invalidateQueries({ queryKey: ['playground-groups'] })
+          queryClient.invalidateQueries({ queryKey: ['pricing'] })
+        }
+        if (variables.key === 'GroupMetadata') {
+          queryClient.invalidateQueries({ queryKey: ['groups'] })
+          queryClient.invalidateQueries({ queryKey: ['logs'] })
+          queryClient.invalidateQueries({ queryKey: ['keys'] })
         }
 
         // If updating frontend-display-related config, also refresh status

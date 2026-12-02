@@ -439,7 +439,7 @@ export function UsersMutateDrawer({
                           <Combobox
                             options={groups.map((group) => ({
                               value: group,
-                              label: group,
+                              label: groupsData?.group_names?.[group] ?? group,
                             }))}
                             onValueChange={field.onChange}
                             value={field.value}

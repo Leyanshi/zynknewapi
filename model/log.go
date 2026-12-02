@@ -8,6 +8,7 @@ import (
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/logger"
+	"github.com/QuantumNous/new-api/setting"
 	"github.com/QuantumNous/new-api/types"
 
 	"github.com/gin-gonic/gin"
@@ -73,6 +74,7 @@ type Log struct {
 	ChannelName       string `json:"channel_name" gorm:"->"`
 	TokenId           int    `json:"token_id" gorm:"default:0;index"`
 	Group             string `json:"group" gorm:"index"`
+	GroupName         string `json:"group_name,omitempty" gorm:"-"`
 	Ip                string `json:"ip" gorm:"index;default:''"`
 	RequestId         string `json:"request_id,omitempty" gorm:"type:varchar(64);index:idx_logs_request_id;default:''"`
 	UpstreamRequestId string `json:"upstream_request_id,omitempty" gorm:"type:varchar(128);index:idx_logs_upstream_request_id;default:''"`
@@ -116,6 +118,7 @@ func formatUserLogs(logs []*Log, startIdx int) {
 	for i := range logs {
 		logs[i].ChannelName = ""
 		logs[i].Other = formatLogOtherJSON(logs[i].Other, logOtherVisibilityUser)
+		logs[i].GroupName = setting.GetGroupMetadata(logs[i].Group).Name
 	}
 	assignDisplayLogIds(logs, startIdx)
 }
@@ -125,6 +128,7 @@ func formatUserLogs(logs []*Log, startIdx int) {
 func FormatAdminLogs(logs []*Log) {
 	for i := range logs {
 		logs[i].Other = formatLogOtherJSON(logs[i].Other, logOtherVisibilityAdmin)
+		logs[i].GroupName = setting.GetGroupMetadata(logs[i].Group).Name
 	}
 }
 
@@ -133,6 +137,7 @@ func FormatAdminLogs(logs []*Log) {
 func FormatRootLogs(logs []*Log) {
 	for i := range logs {
 		logs[i].Other = formatLogOtherJSON(logs[i].Other, logOtherVisibilityRoot)
+		logs[i].GroupName = setting.GetGroupMetadata(logs[i].Group).Name
 	}
 }
 
@@ -642,6 +647,7 @@ func StreamAllLogs(ctx context.Context, filter LogFilter, role int, fn func(*Log
 			log.ChannelName = name
 		}
 		log.Other = formatLogOtherJSON(log.Other, visibility)
+		log.GroupName = setting.GetGroupMetadata(log.Group).Name
 		return fn(log)
 	})
 }
@@ -659,6 +665,7 @@ func StreamUserLogs(ctx context.Context, userId int, filter LogFilter, fn func(*
 		log.Id = count
 		log.ChannelName = ""
 		log.Other = formatLogOtherJSON(log.Other, logOtherVisibilityUser)
+		log.GroupName = setting.GetGroupMetadata(log.Group).Name
 		return fn(log)
 	})
 }

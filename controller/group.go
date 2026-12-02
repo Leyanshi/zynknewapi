@@ -13,13 +13,18 @@ import (
 
 func GetGroups(c *gin.Context) {
 	groupNames := make([]string, 0)
+	displayNames := make(map[string]string)
 	for groupName := range ratio_setting.GetGroupRatioCopy() {
 		groupNames = append(groupNames, groupName)
+		if name := setting.GetGroupMetadata(groupName).Name; name != "" {
+			displayNames[groupName] = name
+		}
 	}
 	c.JSON(http.StatusOK, gin.H{
-		"success": true,
-		"message": "",
-		"data":    groupNames,
+		"success":     true,
+		"message":     "",
+		"data":        groupNames,
+		"group_names": displayNames,
 	})
 }
 
@@ -32,10 +37,13 @@ func GetUserGroups(c *gin.Context) {
 	for groupName := range ratio_setting.GetGroupRatioCopy() {
 		// UserUsableGroups contains the groups that the user can use
 		if desc, ok := userUsableGroups[groupName]; ok {
+			metadata := setting.GetGroupMetadata(groupName)
 			usableGroups[groupName] = map[string]any{
 				"ratio":        service.GetUserGroupRatio(userGroup, groupName),
 				"desc":         desc,
 				"service_type": setting.GetGroupServiceType(groupName),
+				"name":         metadata.Name,
+				"vendor":       metadata.Vendor,
 			}
 		}
 	}

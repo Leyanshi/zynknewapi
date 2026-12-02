@@ -6,6 +6,7 @@ import (
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/model"
+	"github.com/QuantumNous/new-api/setting"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
 	"github.com/QuantumNous/new-api/setting/ratio_setting"
 	"github.com/gin-gonic/gin"
@@ -15,7 +16,8 @@ import (
 // ---- Shared types ----
 
 type SubscriptionPlanDTO struct {
-	Plan model.SubscriptionPlan `json:"plan"`
+	Plan             model.SubscriptionPlan `json:"plan"`
+	UpgradeGroupName string                 `json:"upgrade_group_name,omitempty"`
 }
 
 type BillingPreferenceRequest struct {
@@ -43,7 +45,8 @@ func GetSubscriptionPlans(c *gin.Context) {
 	for _, p := range plans {
 		p.NormalizeDefaults()
 		result = append(result, SubscriptionPlanDTO{
-			Plan: p,
+			Plan:             p,
+			UpgradeGroupName: setting.GetGroupMetadata(p.UpgradeGroup).Name,
 		})
 	}
 	common.ApiSuccess(c, result)

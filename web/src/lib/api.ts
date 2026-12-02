@@ -63,7 +63,13 @@ export async function getUserGroups(): Promise<{
   message?: string
   data?: Record<
     string,
-    { desc: string; ratio: number | string; service_type?: GroupServiceType }
+    {
+      desc: string
+      ratio: number | string
+      service_type?: GroupServiceType
+      name?: string
+      vendor?: string
+    }
   >
 }> {
   const res = await api.get('/api/user/self/groups')

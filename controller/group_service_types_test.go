@@ -53,6 +53,29 @@ func TestGroupServiceTypesRejectNonRootUpdates(t *testing.T) {
 	}
 }
 
+func TestGroupMetadataRejectsUnauthorizedOrInvalidUpdates(t *testing.T) {
+	for _, test := range []struct {
+		role  int
+		value string
+		code  int
+	}{
+		{common.RoleCommonUser, `{"official":{"name":"Renamed"}}`, http.StatusForbidden},
+		{common.RoleAdminUser, `{"official":{"vendor":"google"}}`, http.StatusForbidden},
+		{common.RoleRootUser, `{"official":{"vendor":"invalid"}}`, http.StatusOK},
+		{common.RoleRootUser, `{"official":{"name":" padded "}}`, http.StatusOK},
+	} {
+		response := httptest.NewRecorder()
+		ctx, _ := gin.CreateTestContext(response)
+		ctx.Set("role", test.role)
+		body, err := common.Marshal(OptionUpdateRequest{Key: setting.GroupMetadataOption, Value: test.value})
+		require.NoError(t, err)
+		ctx.Request = httptest.NewRequest(http.MethodPut, "/api/option/", strings.NewReader(string(body)))
+		UpdateOption(ctx)
+		assert.Equal(t, test.code, response.Code)
+		assert.False(t, decodeAPIResponse(t, response).Success)
+	}
+}
+
 type groupServiceUserFixture struct {
 	Id        int `gorm:"primaryKey"`
 	Username  string
@@ -117,6 +140,7 @@ func TestGroupServiceTypesPersistenceAndUserGroups(t *testing.T) {
 			require.NoError(t, model.InitLogDB())
 			t.Cleanup(func() {
 				require.NoError(t, setting.UpdateGroupServiceTypes(previousTypes))
+				require.NoError(t, setting.UpdateGroupMetadata("{}"))
 				require.NoError(t, setting.UpdateUserUsableGroupsByJSONString(previousUsable))
 				require.NoError(t, ratio_setting.UpdateGroupRatioByJSONString(previousRatios))
 				common.OptionMapRWMutex.Lock()
@@ -194,6 +218,49 @@ func TestGroupServiceTypesPersistenceAndUserGroups(t *testing.T) {
 			assert.NotContains(t, groups.Data, "hidden")
 			assert.Equal(t, "Official access", groups.Data["official"].Desc)
 			assert.Equal(t, 0.8, groups.Data["balanced"].Ratio)
+
+			require.NoError(t, db.AutoMigrate(&model.Channel{}, &model.Token{}, &model.Log{}))
+			channel := model.Channel{Name: "bound-channel", Group: "official,community"}
+			token := model.Token{UserId: 101, Group: "official", Key: strings.Repeat("t", 48)}
+			require.NoError(t, db.Create(&channel).Error)
+			require.NoError(t, db.Create(&token).Error)
+			require.NoError(t, db.Create(&model.Log{
+				UserId: 101, TokenId: token.Id, Group: "official", Type: model.LogTypeConsume,
+			}).Error)
+
+			metadata := `{"official":{"name":"Renamed Official","vendor":"anthropic"},"hidden":{"name":"Hidden group","vendor":"google"}}`
+			require.NoError(t, model.UpdateOption(setting.GroupMetadataOption, metadata))
+			for range 2 {
+				require.NoError(t, setting.UpdateGroupMetadata("{}"))
+				require.NoError(t, model.LoadOptionsFromDatabase())
+				assert.Equal(t, "Renamed Official", setting.GetGroupMetadata("official").Name)
+			}
+			response = httptest.NewRecorder()
+			context, _ = gin.CreateTestContext(response)
+			context.Set("id", 101)
+			GetUserGroups(context)
+			var displayGroups struct {
+				Data map[string]struct {
+					Name   string `json:"name"`
+					Vendor string `json:"vendor"`
+				} `json:"data"`
+			}
+			require.NoError(t, common.Unmarshal(response.Body.Bytes(), &displayGroups))
+			assert.Equal(t, "Renamed Official", displayGroups.Data["official"].Name)
+			assert.Equal(t, "anthropic", displayGroups.Data["official"].Vendor)
+			assert.NotContains(t, displayGroups.Data, "hidden")
+			assert.NotContains(t, displayGroups.Data, "Renamed Official")
+			require.NoError(t, db.First(&channel, channel.Id).Error)
+			require.NoError(t, db.First(&token, token.Id).Error)
+			assert.Equal(t, "official,community", channel.Group)
+			assert.Equal(t, "official", token.Group)
+			assert.Equal(t, "Renamed Official", buildMaskedTokenResponse(&token).GroupName)
+			logs, err := model.GetLogByTokenId(token.Id)
+			require.NoError(t, err)
+			require.Len(t, logs, 1)
+			assert.Equal(t, "official", logs[0].Group)
+			assert.Equal(t, "Renamed Official", logs[0].GroupName)
+
 			sqlDB, err := db.DB()
 			require.NoError(t, err)
 			require.NoError(t, sqlDB.Close())

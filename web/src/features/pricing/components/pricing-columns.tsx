@@ -191,7 +191,12 @@ export function usePricingColumns(
         return (
           <BadgeListCell
             items={groups.map((group) => (
-              <GroupBadge key={group} group={group} size='sm' />
+              <GroupBadge
+                key={group}
+                group={group}
+                label={row.original.group_names?.[group]}
+                size='sm'
+              />
             ))}
             tooltipClassName='max-w-[280px] p-2'
           />

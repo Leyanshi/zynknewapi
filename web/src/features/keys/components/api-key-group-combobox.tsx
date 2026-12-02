@@ -39,6 +39,7 @@ import {
   PopoverTrigger,
 } from '@/components/ui/popover'
 import { useMediaQuery } from '@/hooks'
+import type { GroupVendor } from '@/lib/group-vendors'
 import { cn } from '@/lib/utils'
 
 import {
@@ -53,6 +54,7 @@ export type ApiKeyGroupOption = {
   desc?: string
   ratio?: number | string
   serviceType?: GroupServiceType
+  vendor?: GroupVendor
 }
 
 type ApiKeyGroupComboboxProps = {

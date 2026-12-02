@@ -60,6 +60,13 @@ export function usePricingData(enabled = true) {
         vendor_icon: vendor?.icon,
         vendor_description: vendor?.description,
         group_ratio: data.group_ratio,
+        group_names: data.group_names,
+        enable_groups: data.group_names
+          ? (model.enable_groups ?? []).filter(
+              (group) =>
+                group === 'all' || Object.hasOwn(data.usable_group, group)
+            )
+          : model.enable_groups,
       }
     })
   }, [data])
@@ -68,6 +75,7 @@ export function usePricingData(enabled = true) {
     models,
     vendors: data?.vendors ?? [],
     groupRatio: data?.group_ratio ?? {},
+    groupNames: data?.group_names,
     usableGroup: data?.usable_group ?? {},
     endpointMap: data?.supported_endpoint ?? {},
     autoGroups: data?.auto_groups ?? [],

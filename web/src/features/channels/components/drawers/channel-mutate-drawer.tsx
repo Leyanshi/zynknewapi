@@ -804,7 +804,7 @@ export function ChannelMutateDrawer({
     const allGroups = new Set([...groupsData.data, ...(currentGroups || [])])
     return [...allGroups].map((group) => ({
       value: group,
-      label: group,
+      label: groupsData.group_names?.[group] ?? group,
     }))
   }, [groupsData, currentGroups])
 

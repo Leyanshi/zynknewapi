@@ -41,6 +41,7 @@ export const usageLogSchema = z.object({
   channel_name: z.string().nullish().default(''),
   token_id: z.number().default(0),
   group: z.string().default(''),
+  group_name: z.string().optional(),
   ip: z.string().default(''),
   other: z.string().default(''),
   request_id: z.string().default(''),

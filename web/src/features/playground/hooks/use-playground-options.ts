@@ -89,6 +89,8 @@ export function usePlaygroundOptions({
   } = useQuery({
     queryKey: ['playground-groups'],
     queryFn: async () => requireServerSuccess(await getUserGroups()),
+    staleTime: 0,
+    refetchOnWindowFocus: true,
   })
 
   useEffect(() => {

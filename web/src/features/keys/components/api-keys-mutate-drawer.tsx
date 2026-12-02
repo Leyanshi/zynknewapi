@@ -67,6 +67,7 @@ import { useStatus } from '@/hooks/use-status'
 import { getUserModels, getUserGroups } from '@/lib/api'
 import { getCurrencyDisplay, getCurrencyLabel } from '@/lib/currency'
 import { isGroupServiceType } from '@/lib/group-service-types'
+import { isGroupVendor, type GroupVendor } from '@/lib/group-vendors'
 import { handleServerError } from '@/lib/handle-server-error'
 import {
   requireServerSuccess,
@@ -95,6 +96,7 @@ import {
 } from './api-key-group-combobox'
 import { useApiKeys } from './api-keys-provider'
 import { AutoGroupOrderEditor } from './auto-group-order-editor'
+import { GroupVendorFilter } from './group-vendor-filter'
 
 type ApiKeyMutateDrawerProps = {
   open: boolean
@@ -114,6 +116,7 @@ export function ApiKeysMutateDrawer({
   const { status, loading: statusLoading } = useStatus()
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [advancedOpen, setAdvancedOpen] = useState(false)
+  const [groupVendor, setGroupVendor] = useState<GroupVendor>()
   const [initializedTarget, setInitializedTarget] = useState<string | null>(
     null
   )
@@ -167,16 +170,24 @@ export function ApiKeysMutateDrawer({
     () =>
       Object.entries(groupsData?.data || {}).map(([key, info]) => ({
         value: key,
-        label: key,
-        desc: info.desc ? translateServerText(t, info.desc) : key,
+        label: info.name || key,
+        desc: info.desc ? translateServerText(t, info.desc) : undefined,
         serviceType: isGroupServiceType(info.service_type)
           ? info.service_type
           : undefined,
         ratio: info.ratio,
+        vendor: isGroupVendor(info.vendor) ? info.vendor : undefined,
       })),
     [groupsData, t]
   )
   const backendHasAuto = groups.some((g) => g.value === 'auto')
+  const groupOptions =
+    !isUpdate && groupVendor
+      ? groups.filter(
+          (group) =>
+            group.value !== 'auto' && (group.vendor ?? 'other') === groupVendor
+        )
+      : groups
   const availableAutoGroupNames = useMemo(
     () => groups.filter((group) => group.value !== 'auto').map((g) => g.value),
     [groups]
@@ -216,6 +227,7 @@ export function ApiKeysMutateDrawer({
         getApiKeyFormDefaultValues(defaultUseAutoGroup && backendHasAuto)
       )
       setInitializedTarget(null)
+      setGroupVendor(undefined)
       return
     }
     if (
@@ -292,6 +304,14 @@ export function ApiKeysMutateDrawer({
   }, [groups, form, selectedGroup])
 
   const onSubmit = async (data: ApiKeyFormValues) => {
+    if (
+      !isUpdate &&
+      groupVendor &&
+      !groupOptions.some((group) => group.value === data.group)
+    ) {
+      form.setError('group', { message: t('Select a group') })
+      return
+    }
     setIsSubmitting(true)
     try {
       const basePayload = transformFormDataToPayload(data)
@@ -418,6 +438,30 @@ export function ApiKeysMutateDrawer({
                 )}
               />
 
+              {!isUpdate && (
+                <GroupVendorFilter
+                  value={groupVendor}
+                  onChange={(vendor) => {
+                    setGroupVendor(vendor)
+                    form.clearErrors('group')
+                    const current = groups.find(
+                      (group) => group.value === form.getValues('group')
+                    )
+                    if (
+                      vendor &&
+                      (!current ||
+                        current.value === 'auto' ||
+                        (current.vendor ?? 'other') !== vendor)
+                    ) {
+                      form.setValue('group', '', { shouldDirty: true })
+                      form.setValue('cross_group_retry', false, {
+                        shouldDirty: true,
+                      })
+                    }
+                  }}
+                />
+              )}
+
               <FormField
                 control={form.control}
                 name='group'
@@ -426,7 +470,7 @@ export function ApiKeysMutateDrawer({
                     <FormLabel>{t('Group')}</FormLabel>
                     <FormControl>
                       <ApiKeyGroupCombobox
-                        options={groups}
+                        options={groupOptions}
                         value={field.value}
                         onValueChange={(group) => {
                           field.onChange(group)
