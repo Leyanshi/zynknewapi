@@ -174,6 +174,18 @@ export function parseLogOther(other: string): LogOtherData | null {
   }
 }
 
+export function getLogCacheWriteTokens(other: LogOtherData | null): number {
+  return (
+    other?.cache_write_tokens ??
+    Math.max(
+      other?.cache_creation_tokens ?? 0,
+      (other?.cache_creation_tokens_5m ?? 0) +
+        (other?.cache_creation_tokens_1h ?? 0) +
+        (other?.cache_creation_tokens_12h ?? 0)
+    )
+  )
+}
+
 export function getReasoningEffortVariant(
   effort: string | undefined
 ): StatusBadgeProps['variant'] {

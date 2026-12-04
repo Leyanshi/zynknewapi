@@ -32,7 +32,12 @@ import dayjs from '@/lib/dayjs'
 import { formatLogQuota, formatTimestampToDate } from '@/lib/format'
 
 import type { UsageLog } from '../data/schema'
-import { formatModelName, logTokenName, parseLogOther } from '../lib/format'
+import {
+  formatModelName,
+  getLogCacheWriteTokens,
+  logTokenName,
+  parseLogOther,
+} from '../lib/format'
 import {
   getLogTypeConfig,
   isDisplayableLogType,
@@ -127,12 +132,9 @@ export function CommonLogMobileCard<TData>(props: {
   const costCell = props.cells.get('quota')
   const contentCell = props.cells.get('content')
   const channelCell = props.cells.get('channel')
+  const cacheRateCell = displayable ? props.cells.get('cache_rate') : undefined
   const cacheRead = other?.cache_tokens || 0
-  const cacheWrite =
-    (other?.cache_creation_tokens_5m || 0) +
-      (other?.cache_creation_tokens_1h || 0) ||
-    other?.cache_creation_tokens ||
-    0
+  const cacheWrite = getLogCacheWriteTokens(other)
   const showTokens =
     displayable &&
     props.cells.has('prompt_tokens') &&
@@ -289,28 +291,41 @@ export function CommonLogMobileCard<TData>(props: {
             )}
         </div>
       )}
-      {showTokens && (
+      {(showTokens || cacheRateCell) && (
         <div className='text-muted-foreground flex flex-wrap gap-x-3 gap-y-1 text-xs [overflow-wrap:anywhere]'>
-          <span>
-            {t('Input')}{' '}
-            <span className='text-foreground tabular-nums'>
-              {log.prompt_tokens.toLocaleString()}
-            </span>
-          </span>
-          <span>
-            {t('Output')}{' '}
-            <span className='text-foreground tabular-nums'>
-              {log.completion_tokens.toLocaleString()}
-            </span>
-          </span>
-          {cacheRead > 0 && (
-            <span>
-              {t('Cache')} ↓ {cacheRead.toLocaleString()}
-            </span>
+          {showTokens && (
+            <>
+              <span>
+                {t('Input')}{' '}
+                <span className='text-foreground tabular-nums'>
+                  {log.prompt_tokens.toLocaleString()}
+                </span>
+              </span>
+              <span>
+                {t('Output')}{' '}
+                <span className='text-foreground tabular-nums'>
+                  {log.completion_tokens.toLocaleString()}
+                </span>
+              </span>
+              {cacheRead > 0 && (
+                <span>
+                  {t('Cache')} ↓ {cacheRead.toLocaleString()}
+                </span>
+              )}
+              {cacheWrite > 0 && (
+                <span>
+                  {t('Cache')} ↑ {cacheWrite.toLocaleString()}
+                </span>
+              )}
+            </>
           )}
-          {cacheWrite > 0 && (
+          {cacheRateCell && (
             <span>
-              {t('Cache')} ↑ {cacheWrite.toLocaleString()}
+              {t('Cache Rate')}:{' '}
+              {flexRender(
+                cacheRateCell.column.columnDef.cell,
+                cacheRateCell.getContext()
+              )}
             </span>
           )}
         </div>

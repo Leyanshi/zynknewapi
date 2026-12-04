@@ -54,9 +54,15 @@ import type {
   QuotaDataItem,
 } from '@/features/dashboard/types'
 import { toIntlLocale } from '@/i18n/languages'
-import { formatCompactNumber, formatNumber, formatQuota } from '@/lib/format'
+import {
+  formatCompactNumber,
+  formatNumber,
+  formatPercent,
+  formatQuota,
+} from '@/lib/format'
 import { requireServerSuccess } from '@/lib/server-error-message'
 import { computeTimeRange, formatChartTime } from '@/lib/time'
+import { calculateCacheRate } from '@/lib/token-cache'
 import { useChartTheme } from '@/lib/use-chart-theme'
 
 type UsageMetric = 'tokens' | 'quota'
@@ -157,7 +163,7 @@ function TokenTrendChart(props: {
     output: string
     cacheCreation: string
     cacheHit: string
-    cacheHitRate: string
+    cacheRate: string
     empty: string
   }
   granularity: TimeGranularity
@@ -165,15 +171,17 @@ function TokenTrendChart(props: {
 }) {
   const { t, i18n } = useTranslation()
   const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
-  const chartId = useId().replace(/:/g, '')
+  const chartId = useId().replaceAll(':', '')
   const data = useMemo(
     () =>
       props.rows.map((row) => ({
         ...row,
-        cacheHitRate:
-          row.input_tokens > 0
-            ? (row.cache_read_tokens / row.input_tokens) * 100
-            : 0,
+        cacheRate: calculateCacheRate(
+          row.input_tokens,
+          row.output_tokens,
+          row.cache_creation_tokens,
+          row.cache_read_tokens
+        ),
       })),
     [props.rows]
   )
@@ -185,7 +193,7 @@ function TokenTrendChart(props: {
       color: props.colors[2],
     },
     cache_read_tokens: { label: props.labels.cacheHit, color: props.colors[3] },
-    cacheHitRate: { label: props.labels.cacheHitRate, color: '#94a3b8' },
+    cacheRate: { label: props.labels.cacheRate, color: '#94a3b8' },
   } satisfies ChartConfig
   const tokenKeys = [
     'input_tokens',
@@ -266,7 +274,7 @@ function TokenTrendChart(props: {
           width={44}
           domain={[0, 100]}
           ticks={[0, 25, 50, 75, 100]}
-          tickFormatter={(value) => formatNumber(Number(value), locale) + '%'}
+          tickFormatter={(value) => formatPercent(Number(value), locale)}
         />
         <ChartTooltip
           isAnimationActive={false}
@@ -290,9 +298,8 @@ function TokenTrendChart(props: {
                       String(name)}
                   </span>
                   <span className='font-mono font-medium tabular-nums'>
-                    {name === 'cacheHitRate'
-                      ? formatNumber(Number(Number(value).toFixed(2)), locale) +
-                        '%'
+                    {name === 'cacheRate'
+                      ? formatPercent(Number(value), locale)
                       : formatNumber(Number(value), locale)}
                   </span>
                 </>
@@ -311,7 +318,7 @@ function TokenTrendChart(props: {
             dataKey={key}
             stroke={config[key].color}
             strokeWidth={2}
-            fill={'url(#' + chartId + key + ')'}
+            fill={`url(#${chartId}${key})`}
             dot={data.length === 1 ? { r: 3 } : false}
             activeDot={{ r: 4 }}
             isAnimationActive={false}
@@ -320,8 +327,8 @@ function TokenTrendChart(props: {
         <Line
           yAxisId='rate'
           type='monotone'
-          dataKey='cacheHitRate'
-          stroke={config.cacheHitRate.color}
+          dataKey='cacheRate'
+          stroke={config.cacheRate.color}
           strokeWidth={2}
           dot={data.length === 1 ? { r: 3 } : false}
           activeDot={{ r: 4 }}
@@ -472,7 +479,7 @@ export function UsageAnalytics(props: { filters?: DashboardFilters }) {
       output: t('Output'),
       cacheCreation: t('Cache Creation'),
       cacheHit: t('Cache Hit'),
-      cacheHitRate: t('Cache Hit Rate'),
+      cacheRate: t('Cache Rate'),
       empty: t('No data available'),
     }),
     [t]

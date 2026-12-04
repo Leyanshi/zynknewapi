@@ -47,9 +47,15 @@ import {
 import { pluginUsageSchema } from '@/features/pricing/lib/plugin-pricing'
 import { taskUsageUnitLabel } from '@/features/pricing/lib/task-price-display'
 import type { BillingUsageSchema } from '@/features/pricing/types'
+import { toIntlLocale } from '@/i18n/languages'
 import { getUserAvatarFallback, getUserAvatarStyle } from '@/lib/avatar'
 import { formatBillingCurrencyFromUSD } from '@/lib/currency'
-import { formatLogQuota, formatTimestampToDate } from '@/lib/format'
+import {
+  formatLogQuota,
+  formatPercent,
+  formatTimestampToDate,
+} from '@/lib/format'
+import { calculateCacheRate } from '@/lib/token-cache'
 import { cn } from '@/lib/utils'
 import { useSystemConfigStore } from '@/stores/system-config-store'
 
@@ -58,6 +64,7 @@ import type { UsageLog } from '../../data/schema'
 import {
   formatModelName,
   decodeBillingExprB64,
+  getLogCacheWriteTokens,
   getTieredBillingSummary,
   hasAnyCacheTokens,
   parseLogOther,
@@ -354,7 +361,8 @@ export function useCommonLogsColumns(
   isRoot: boolean,
   showBillingSource = false
 ): ColumnDef<UsageLog>[] {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
   const currency = useSystemConfigStore((state) => state.config.currency)
   return useMemo(() => {
     const columns: ColumnDef<UsageLog>[] = [
@@ -737,20 +745,18 @@ export function useCommonLogsColumns(
           if (!isDisplayableLogType(log.type)) return null
 
           const other = parseLogOther(log.other)
-
           const promptTokens = log.prompt_tokens || 0
           const completionTokens = log.completion_tokens || 0
-          if (promptTokens === 0 && completionTokens === 0) {
+          const cacheReadTokens = other?.cache_tokens ?? 0
+          const cacheWriteTokens = getLogCacheWriteTokens(other)
+          if (
+            promptTokens === 0 &&
+            completionTokens === 0 &&
+            cacheReadTokens === 0 &&
+            cacheWriteTokens === 0
+          ) {
             return <span className='text-muted-foreground text-xs'>-</span>
           }
-
-          const cacheReadTokens = other?.cache_tokens || 0
-          const cacheWrite5m = other?.cache_creation_tokens_5m || 0
-          const cacheWrite1h = other?.cache_creation_tokens_1h || 0
-          const hasSplitCache = cacheWrite5m > 0 || cacheWrite1h > 0
-          const cacheWriteTokens = hasSplitCache
-            ? cacheWrite5m + cacheWrite1h
-            : other?.cache_creation_tokens || 0
 
           return (
             <div className='flex flex-col gap-0.5'>
@@ -775,7 +781,33 @@ export function useCommonLogsColumns(
             </div>
           )
         },
-      },
+      }
+    )
+    if (isRoot) {
+      columns.push({
+        id: 'cache_rate',
+        header: t('Cache Rate'),
+        cell: ({ row }) => {
+          const log = row.original
+          if (!isDisplayableLogType(log.type)) return null
+
+          const other = parseLogOther(log.other)
+          const rate = calculateCacheRate(
+            log.prompt_tokens,
+            log.completion_tokens,
+            getLogCacheWriteTokens(other),
+            other?.cache_tokens ?? 0
+          )
+
+          return (
+            <span className='font-mono text-xs tabular-nums'>
+              {formatPercent(rate, locale)}
+            </span>
+          )
+        },
+      })
+    }
+    columns.push(
       {
         accessorKey: 'quota',
         header: t('Cost'),
@@ -907,5 +939,5 @@ export function useCommonLogsColumns(
     return columns
     // Log formatters read currency settings from the store.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [t, isAdmin, isRoot, showBillingSource, currency])
+  }, [t, locale, isAdmin, isRoot, showBillingSource, currency])
 }

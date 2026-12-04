@@ -216,11 +216,11 @@ export function ChannelsTable() {
     }
   }
 
-  // Fetch groups for filter
   const { data: groupsData } = useQuery({
     queryKey: ['groups'],
     queryFn: async () => requireServerSuccess(await getGroups()),
   })
+  const groupNames = groupsData?.group_names
 
   const groupOptions = useMemo(
     () =>
@@ -378,7 +378,10 @@ export function ChannelsTable() {
   )
 
   // Reuse the same handle cell in the table and channel cards.
-  const baseColumns = useChannelsColumns({ enableSelection: batchMode })
+  const baseColumns = useChannelsColumns({
+    enableSelection: batchMode,
+    groupNames,
+  })
   const columns = useMemo<ColumnDef<Channel>[]>(
     () =>
       reorderActive
@@ -542,6 +545,7 @@ export function ChannelsTable() {
               row={row}
               isSelected={isSelected}
               reorderEnabled={reorderActive}
+              groupNames={groupNames}
             />
           )}
           cardGridClassName='grid grid-cols-1 gap-3 sm:gap-4 lg:grid-cols-3'

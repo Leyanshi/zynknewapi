@@ -43,6 +43,7 @@ await i18n.init({
   initAsync: false,
 })
 const clients: QueryClient[] = []
+const productionGroupId = 'grp_1234567890abcdef'
 
 function channel(name: string): Channel {
   return {
@@ -58,7 +59,7 @@ function channel(name: string): Channel {
     balance: 0,
     balance_updated_time: 0,
     models: 'gpt-4o',
-    group: 'vip',
+    group: `vip,${productionGroupId}`,
     used_quota: 0,
     other_info: '',
     remark: '',
@@ -85,7 +86,11 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-async function renderChannelsPage(searchGate: () => Promise<void>) {
+async function renderChannelsPage(
+  searchGate: () => Promise<void>,
+  view: 'table' | 'card' = 'card'
+) {
+  localStorage.setItem('channels:view-mode', view)
   const get = vi.spyOn(api, 'get').mockImplementation(async (url) => {
     if (url === '/api/channel/search') {
       await searchGate()
@@ -96,7 +101,13 @@ async function renderChannelsPage(searchGate: () => Promise<void>) {
         },
       }
     }
-    return { data: { success: true, data: ['vip'] } }
+    return {
+      data: {
+        success: true,
+        data: ['vip', productionGroupId],
+        group_names: { [productionGroupId]: 'Production Group' },
+      },
+    }
   })
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -153,3 +164,13 @@ it('refetches the channel list with the current filters and marks Refresh busy w
   release()
   await waitFor(() => expect(refresh).toHaveAttribute('aria-busy', 'false'))
 })
+
+it.each(['table', 'card'] as const)(
+  'shows group display names instead of IDs in the channel %s view',
+  async (view) => {
+    await renderChannelsPage(() => Promise.resolve(), view)
+
+    expect(await screen.findByText('Production Group')).toBeVisible()
+    expect(screen.queryByText(productionGroupId)).not.toBeInTheDocument()
+  }
+)

@@ -672,16 +672,14 @@ export function BalanceCell({ channel }: { channel: Channel }) {
 export function useChannelsColumns(
   options: {
     enableSelection?: boolean
+    groupNames?: Readonly<Record<string, string>>
   } = {}
 ): ColumnDef<Channel>[] {
   const { t, i18n } = useTranslation()
   const { sensitiveVisible } = useChannels()
   const enableSelection = options.enableSelection ?? true
+  const groupNames = options.groupNames
   const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
-  // The column definitions only depend on the translation function, the active
-  // locale, and sensitive-data visibility. Memoizing keeps the array (and every
-  // cell renderer reference) stable across unrelated re-renders, so react-table
-  // does not invalidate the whole row model on each parent render.
   return useMemo<ColumnDef<Channel>[]>(
     () => [
       // Checkbox column
@@ -1157,11 +1155,13 @@ export function useChannelsColumns(
           const groupArray = parseGroupsList(group)
           return (
             <BadgeListCell
-              items={groupArray.map((g) => (
+              items={groupArray.map((groupId) => (
                 <GroupBadge
-                  key={g}
-                  group={g}
-                  label={sensitiveVisible ? undefined : SENSITIVE_MASK}
+                  key={groupId}
+                  group={groupId}
+                  label={
+                    sensitiveVisible ? groupNames?.[groupId] : SENSITIVE_MASK
+                  }
                   size='sm'
                 />
               ))}
@@ -1319,6 +1319,6 @@ export function useChannelsColumns(
         meta: { pinned: 'right' as const },
       },
     ],
-    [enableSelection, t, locale, sensitiveVisible]
+    [enableSelection, t, locale, sensitiveVisible, groupNames]
   )
 }

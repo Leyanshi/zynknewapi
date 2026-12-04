@@ -22,8 +22,17 @@ import {
   useReactTable,
   type VisibilityState,
 } from '@tanstack/react-table'
-import { render, screen, within, waitFor } from '@testing-library/react'
+import {
+  act,
+  render,
+  screen,
+  within,
+  waitFor,
+  type RenderOptions,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { createInstance } from 'i18next'
+import { I18nextProvider } from 'react-i18next'
 import { expect, it, vi } from 'vitest'
 
 import { usageLogSchema, type UsageLog } from '../../data/schema'
@@ -57,11 +66,12 @@ const log = usageLogSchema.parse({
 
 function Fixture(props: {
   admin?: boolean
+  root?: boolean
   visibility?: VisibilityState
   logs?: UsageLog[]
   loading?: boolean
 }) {
-  const columns = useCommonLogsColumns(props.admin ?? true, false)
+  const columns = useCommonLogsColumns(props.admin ?? true, props.root ?? false)
   const context = useUsageLogsContext()
   const table = useReactTable({
     data: props.logs ?? [log],
@@ -83,7 +93,10 @@ function Fixture(props: {
   )
 }
 
-function renderLogs(props: Parameters<typeof Fixture>[0] = {}) {
+function renderLogs(
+  props: Parameters<typeof Fixture>[0] = {},
+  options?: RenderOptions
+) {
   return render(
     <QueryClientProvider
       client={
@@ -93,7 +106,8 @@ function renderLogs(props: Parameters<typeof Fixture>[0] = {}) {
       <UsageLogsProvider>
         <Fixture {...props} />
       </UsageLogsProvider>
-    </QueryClientProvider>
+    </QueryClientProvider>,
+    options
   )
 }
 
@@ -224,6 +238,57 @@ it('keeps input, output and cache quantities readable without empty metric cells
   expect(screen.getByText('Output')).toBeVisible()
   expect(screen.getByText(/300/)).toBeVisible()
   expect(screen.getByText('Cache ↑ 200')).toBeVisible()
+})
+
+it.each([false, true])('hides cache rate for non-root admin=%s', (admin) => {
+  renderLogs({ admin })
+  expect(screen.queryByText('Cache Rate:')).not.toBeInTheDocument()
+})
+
+it('shows cache rate next to token usage in the root view', () => {
+  renderLogs({ root: true })
+  expect(screen.getByText('Cache Rate:')).toBeVisible()
+  expect(screen.getByText('25%')).toBeVisible()
+})
+
+it('uses the normalized cache write total and updates the rate format on language change', async () => {
+  const i18n = createInstance()
+  await i18n.init({
+    lng: 'zhCN',
+    resources: {
+      zhCN: { translation: { 'Cache Rate': '缓存率' } },
+      fr: { translation: { 'Cache Rate': 'Taux de cache' } },
+    },
+  })
+  renderLogs(
+    {
+      root: true,
+      logs: [
+        {
+          ...log,
+          other: JSON.stringify({
+            cache_write_tokens: 1300,
+            cache_creation_tokens: 1200,
+            cache_creation_tokens_5m: 700,
+            cache_creation_tokens_1h: 500,
+            cache_tokens: 2700,
+          }),
+        },
+      ],
+    },
+    {
+      wrapper: ({ children }) => (
+        <I18nextProvider i18n={i18n}>{children}</I18nextProvider>
+      ),
+    }
+  )
+  expect(screen.getByText('缓存率:')).toBeVisible()
+  expect(screen.getByText('66.67%')).toBeVisible()
+  await act(async () => {
+    await i18n.changeLanguage('fr')
+  })
+  expect(screen.getByText('Taux de cache:')).toBeVisible()
+  expect(screen.getByText('66,67 %')).toBeVisible()
 })
 
 it('shows the established empty state when no logs exist', () => {
