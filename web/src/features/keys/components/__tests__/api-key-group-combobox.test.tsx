@@ -105,6 +105,26 @@ function getCommandItem(label: string): HTMLElement {
 }
 
 describe('API key group combobox Auto effect', () => {
+  test('orders named groups naturally without sending the display name as the value', () => {
+    render(
+      <Harness
+        initialValue='first-id'
+        groupOptions={[
+          { value: 'first-id', label: 'Route 10' },
+          { value: 'second-id', label: 'Route 2' },
+        ]}
+      />
+    )
+    fireEvent.click(getTrigger())
+    const earlier = getCommandItem('Route 2')
+    const later = getCommandItem('Route 10')
+    expect(earlier.compareDocumentPosition(later)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING
+    )
+    fireEvent.click(earlier)
+    expect(screen.getByTestId('selected-group')).toHaveTextContent('second-id')
+  })
+
   test('uses the compact table capsules in the selected group and dropdown options', () => {
     setReducedMotion(false)
     render(<Harness initialValue='auto' />)

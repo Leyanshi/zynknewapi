@@ -17,13 +17,26 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { api } from '@/lib/api'
+import { requireServerSuccess } from '@/lib/server-error-message'
 
 import type {
   FlowQuotaDataItem,
   DashboardTokenTrendItem,
+  GroupOverviewData,
   QuotaDataItem,
   UptimeGroupResult,
 } from './types'
+
+export async function getGroupOverview(
+  signal: AbortSignal
+): Promise<GroupOverviewData> {
+  const response = await api.get<{
+    success: boolean
+    message?: string
+    data: GroupOverviewData
+  }>('/api/data/group-overview', { signal })
+  return requireServerSuccess(response.data).data
+}
 
 // ============================================================================
 // Dashboard APIs
@@ -62,7 +75,7 @@ export async function getUserQuotaDataByUsers(params: {
 }) {
   const res = await api.get<{ success: boolean; data: QuotaDataItem[] }>(
     '/api/data/users',
-    { params }
+    { params: { ...params, group_breakdown: true } }
   )
   return res.data
 }

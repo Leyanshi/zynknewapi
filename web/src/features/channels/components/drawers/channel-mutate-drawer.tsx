@@ -111,6 +111,7 @@ import type { PluginIconInput } from '@/features/task-plugins/lib/plugin-icon'
 import { fromRequestPluginConfigDraft } from '@/features/task-plugins/lib/request-plugins'
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard'
 import { useHiddenClickUnlock } from '@/hooks/use-hidden-click-unlock'
+import { toIntlLocale } from '@/i18n/languages'
 import {
   ADMIN_PERMISSION_ACTIONS,
   ADMIN_PERMISSION_RESOURCES,
@@ -120,6 +121,7 @@ import {
   parseChannelConnectionInfo,
   type ChannelConnectionInfo,
 } from '@/lib/channel-connection-info'
+import { getGroupLabel, sortGroupOptions } from '@/lib/group-labels'
 import { handleServerError } from '@/lib/handle-server-error'
 import { resolveLocalizedText } from '@/lib/localized-text'
 import { ROLE } from '@/lib/roles'
@@ -237,6 +239,7 @@ import {
   type ModelMappingDraftRequest,
 } from '../model-mapping-editor'
 import { ModelRedirectPanel } from '../model-redirect-panel'
+import { PluginChannelRoutes } from '../plugin-channel-routes'
 import { ResponsesWebSocketSetting } from '../responses-websocket-setting'
 import { UpstreamModelSelection } from '../upstream-model-selection'
 import {
@@ -357,6 +360,7 @@ const SENSITIVE_FORM_FIELDS = [
   'upstream_model_update_auto_sync_enabled',
   'upstream_model_update_ignored_models',
   'plugin_config',
+  'plugin_routes',
   'plugin_config_draft',
 ] satisfies (keyof ChannelFormValues)[]
 
@@ -448,6 +452,7 @@ export function ChannelMutateDrawer({
   currentRow,
 }: ChannelMutateDrawerProps) {
   const { t, i18n } = useTranslation()
+  const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
   const queryClient = useQueryClient()
   const { setOpen } = useChannels()
   const currentUser = useAuthStore((s) => s.auth.user)
@@ -802,11 +807,14 @@ export function ChannelMutateDrawer({
   const groupOptions = useMemo(() => {
     if (!groupsData?.data) return []
     const allGroups = new Set([...groupsData.data, ...(currentGroups || [])])
-    return [...allGroups].map((group) => ({
-      value: group,
-      label: groupsData.group_names?.[group] ?? group,
-    }))
-  }, [groupsData, currentGroups])
+    return sortGroupOptions(
+      Array.from(allGroups, (group) => ({
+        value: group,
+        label: getGroupLabel(group, groupsData.group_names),
+      })),
+      locale
+    )
+  }, [groupsData, currentGroups, locale])
 
   // Parse current models as array
   const currentModelsArray = useMemo(
@@ -909,6 +917,7 @@ export function ChannelMutateDrawer({
         // Settings belong to the plugin that declared them.
         if (previousKey !== plugin.key) {
           form.setValue('plugin_config', {}, { shouldDirty: true })
+          form.setValue('plugin_routes', {}, { shouldDirty: true })
           form.setValue('plugin_config_draft', null, { shouldDirty: true })
         }
         if (!plugin.responsesWebsocket) {
@@ -5006,6 +5015,12 @@ export function ChannelMutateDrawer({
         }
         routing={
           <>
+            {boundTaskPlugin?.relayRoutes?.length ? (
+              <PluginChannelRoutes
+                routes={boundTaskPlugin.relayRoutes}
+                disabled={sensitiveLocked || isSubmitting}
+              />
+            ) : null}
             {redirectPanelActive ? redirectPanelNotice : modelMappingFields}
             {routingFields}
           </>

@@ -30,6 +30,8 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
+import { toIntlLocale } from '@/i18n/languages'
+import { getGroupLabel, sortGroupOptions } from '@/lib/group-labels'
 import { handleServerError } from '@/lib/handle-server-error'
 import { requireServerSuccess } from '@/lib/server-error-message'
 
@@ -53,7 +55,8 @@ export function TagBatchEditDialog({
   open,
   onOpenChange,
 }: TagBatchEditDialogProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
   const { currentTag } = useChannels()
   const queryClient = useQueryClient()
   const [isLoading, setIsLoading] = useState(false)
@@ -75,11 +78,14 @@ export function TagBatchEditDialog({
   const groupOptions = useMemo(() => {
     if (!groupsData?.data) return []
     const allGroups = new Set([...groupsData.data, ...groups])
-    return [...allGroups].map((group) => ({
-      value: group,
-      label: groupsData.group_names?.[group] ?? group,
-    }))
-  }, [groupsData, groups])
+    return sortGroupOptions(
+      Array.from(allGroups, (group) => ({
+        value: group,
+        label: getGroupLabel(group, groupsData.group_names),
+      })),
+      locale
+    )
+  }, [groupsData, groups, locale])
 
   useEffect(() => {
     if (open && currentTag) {

@@ -30,6 +30,8 @@ import {
   EmptyHeader,
   EmptyTitle,
 } from '@/components/ui/empty'
+import { toIntlLocale } from '@/i18n/languages'
+import { sortGroupOptions } from '@/lib/group-labels'
 import { cn } from '@/lib/utils'
 
 import {
@@ -50,18 +52,19 @@ type AutoGroupOrderEditorProps = Omit<ComponentProps<'div'>, 'onChange'> & {
 }
 
 export function AutoGroupOrderEditor(props: AutoGroupOrderEditorProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
   const maxCount =
     Number.isInteger(props.maxCount) && props.maxCount > 0 ? props.maxCount : 5
   const isInheriting = props.mode === 'inherit'
   const atLimit = props.value.length >= maxCount
   const candidates = useMemo(
     () =>
-      props.options.filter(
+      sortGroupOptions(props.options, locale).filter(
         (option) =>
           option.value !== 'auto' && !props.value.includes(option.value)
       ),
-    [props.options, props.value]
+    [locale, props.options, props.value]
   )
 
   const handleAdd = (group: string) => {

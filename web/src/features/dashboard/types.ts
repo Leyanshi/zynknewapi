@@ -22,11 +22,42 @@ import type { TimeGranularity } from '@/lib/time'
 // Quota & Usage Data Types
 // ============================================================================
 
+export interface GroupOverviewData {
+  groups: GroupOverviewRow[]
+  window_start: number
+  updated_at: number
+  usage_recording: boolean
+  consume_logging: boolean
+}
+
+export interface GroupOverviewRow {
+  group: string
+  name?: string
+  enabled_channels: number
+  enabled_models: number
+  requests: number
+  tokens: number
+  cache_read_tokens: number
+  cache_write_tokens: number
+  rpm: number
+  tpm: number
+  health: {
+    samples: number
+    failures: number
+    success_rate: number
+    avg_latency_ms: number
+    avg_ttft_ms: number | null
+    avg_tps: number | null
+  } | null
+}
+
 export interface QuotaDataItem {
   id?: number
   user_id?: number
   username?: string
   model_name?: string
+  use_group?: string
+  use_group_name?: string
   created_at: number
   cache_read_tokens?: number
   cache_creation_tokens?: number
@@ -41,6 +72,7 @@ export interface FlowQuotaDataItem {
   username?: string
   node_name?: string
   use_group?: string
+  use_group_name?: string
   token_id?: number
   token_name?: string
   channel_id?: number

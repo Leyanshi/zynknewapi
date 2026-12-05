@@ -107,6 +107,16 @@ const topLimitRows: FlowQuotaDataItem[] = [
 ]
 
 describe('dashboard flow data', () => {
+  test('shows a configured group name without changing its filter identity', () => {
+    const named = [{ ...rows[0], use_group_name: 'Premium routes' }]
+    const result = buildDashboardFlowData(named, 'quota', { role: 'user' })
+    expect(result.flow.nodes).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: 'group:vip', label: 'Premium routes' }),
+      ])
+    )
+  })
+
   test('builds normal user token-group-model flow', () => {
     const result = buildDashboardFlowData(rows.slice(0, 2), 'quota', {
       role: 'user',

@@ -10,6 +10,7 @@ import { PublicLayout } from '@/components/layout'
 import { Skeleton } from '@/components/ui/skeleton'
 import { getSuccessRateDotClass } from '@/features/performance-metrics/lib/format'
 import { toIntlLocale } from '@/i18n/languages'
+import { groupNameCollator } from '@/lib/group-labels'
 import {
   GROUP_VENDORS,
   isGroupVendor,
@@ -45,7 +46,14 @@ export function ServiceStatusContent() {
     meta: { errorToast: false },
   })
   const data = status.isError ? undefined : status.data
-  const groups = data?.groups ?? EMPTY_GROUPS
+  const groups = useMemo(() => {
+    const collator = groupNameCollator(locale)
+    return [...(data?.groups ?? EMPTY_GROUPS)].sort(
+      (left, right) =>
+        collator.compare(left.name || left.group, right.name || right.group) ||
+        left.group.localeCompare(right.group)
+    )
+  }, [data, locale])
   const vendorsWithData = new Set(
     groups.map((group) =>
       isGroupVendor(group.vendor) ? group.vendor : 'other'

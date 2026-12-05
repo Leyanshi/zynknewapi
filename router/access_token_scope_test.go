@@ -4,6 +4,8 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -11,6 +13,7 @@ import (
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/middleware"
+	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/service/authz"
 	"github.com/gin-gonic/gin"
@@ -140,6 +143,93 @@ func TestAccessTokenRouteRulesCoverEveryDashboardRoute(t *testing.T) {
 		require.True(t, ok, key)
 		assert.Equal(t, "scope", rule.Kind(), key)
 		assert.Equal(t, service.AccessTokenScopeOf(permission), rule.Scope(), key)
+	}
+}
+
+func TestDashboardPerfMetricsRequiresAdminReadAccess(t *testing.T) {
+	setupRelayRouterTestDB(t)
+	require.NoError(t, model.DB.AutoMigrate(&model.UserAccessToken{}, &model.AuditLog{}, &model.PerfMetric{}))
+	engine := gin.New()
+	SetApiRouter(engine)
+	for _, tc := range []struct {
+		name, scope string
+		role, want  int
+	}{
+		{"guest", "", 0, http.StatusUnauthorized},
+		{"member", "log:read", common.RoleCommonUser, http.StatusForbidden},
+		{"admin-profile", "profile:read", common.RoleAdminUser, http.StatusForbidden},
+		{"admin-log", "log:read", common.RoleAdminUser, http.StatusOK},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "/api/data/perf-metrics/summary", nil)
+			if tc.role != 0 {
+				user := model.User{Username: tc.name, AffCode: tc.name, Role: tc.role, Group: "default", Status: common.UserStatusEnabled}
+				require.NoError(t, model.DB.Create(&user).Error)
+				suffix, err := common.GenerateRandomCharsKey(43)
+				require.NoError(t, err)
+				raw := model.AccessTokenPrefix + suffix
+				token := model.UserAccessToken{Name: tc.name, TokenHash: model.AccessTokenFingerprint(raw), TokenHint: model.AccessTokenHint(raw)}
+				require.NoError(t, token.SetScopes([]string{tc.scope}))
+				require.NoError(t, model.CreateUserAccessToken(user.Id, &token, service.AccessTokenMaxPerUser))
+				req.Header.Set("Authorization", "Bearer "+raw)
+			}
+			recorder := httptest.NewRecorder()
+			engine.ServeHTTP(recorder, req)
+			assert.Equal(t, tc.want, recorder.Code)
+			assert.Contains(t, recorder.Header().Get("Cache-Control"), "no-store")
+		})
+	}
+}
+
+func TestGroupOverviewRequiresAdminSession(t *testing.T) {
+	setupRelayRouterTestDB(t)
+	require.NoError(t, model.DB.AutoMigrate(&model.UserSession{}, &model.UserAccessToken{}, &model.AuditLog{}, &model.Option{}, &model.QuotaData{}, &model.Log{}, &model.PerfMetric{}))
+	secret := common.SessionSecret
+	common.SessionSecret = "group-overview-test-secret"
+	t.Cleanup(func() { common.SessionSecret = secret })
+	engine := gin.New()
+	SetApiRouter(engine)
+	for _, test := range []struct {
+		name   string
+		role   int
+		want   int
+		usePAT bool
+	}{
+		{name: "guest", want: http.StatusUnauthorized},
+		{name: "member", role: common.RoleCommonUser, want: http.StatusForbidden},
+		{name: "admin", role: common.RoleAdminUser, want: http.StatusOK},
+		{name: "root", role: common.RoleRootUser, want: http.StatusOK},
+		{name: "admin-pat", role: common.RoleAdminUser, want: http.StatusForbidden, usePAT: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "/api/data/group-overview", nil)
+			if test.role != 0 {
+				user := model.User{Username: test.name, AffCode: test.name, Role: test.role, Group: "default", Status: common.UserStatusEnabled}
+				require.NoError(t, model.DB.Create(&user).Error)
+				if test.usePAT {
+					suffix, err := common.GenerateRandomCharsKey(43)
+					require.NoError(t, err)
+					raw := model.AccessTokenPrefix + suffix
+					pat := model.UserAccessToken{Name: test.name, TokenHash: model.AccessTokenFingerprint(raw), TokenHint: model.AccessTokenHint(raw)}
+					require.NoError(t, pat.SetScopes([]string{"log:read"}))
+					require.NoError(t, model.CreateUserAccessToken(user.Id, &pat, service.AccessTokenMaxPerUser))
+					req.Header.Set("Authorization", "Bearer "+raw)
+				} else {
+					bundle, err := service.CreateLoginSession(user.Id, "test", "127.0.0.1", "test-agent")
+					require.NoError(t, err)
+					req.Header.Set("Authorization", "Bearer "+bundle.AccessToken)
+				}
+			}
+			response := httptest.NewRecorder()
+			engine.ServeHTTP(response, req)
+			assert.Equal(t, test.want, response.Code, response.Body.String())
+			assert.Contains(t, response.Header().Get("Cache-Control"), "no-store")
+			if test.want == http.StatusOK {
+				assert.Contains(t, response.Body.String(), `"groups":[`)
+			} else {
+				assert.NotContains(t, response.Body.String(), `"groups"`)
+			}
+		})
 	}
 }
 

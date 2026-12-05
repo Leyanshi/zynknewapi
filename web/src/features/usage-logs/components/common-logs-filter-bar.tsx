@@ -41,7 +41,9 @@ import {
 } from '@/components/ui/tooltip'
 import { getGroups } from '@/features/users/api'
 import { useMediaQuery } from '@/hooks'
+import { toIntlLocale } from '@/i18n/languages'
 import { getUserGroups } from '@/lib/api'
+import { sortGroupOptions } from '@/lib/group-labels'
 import { requireServerSuccess } from '@/lib/server-error-message'
 
 import { LOG_TYPE_ALL_VALUE, LOG_TYPE_FILTERS } from '../constants'
@@ -119,7 +121,8 @@ interface CommonLogsFilterBarProps<TData> {
 export function CommonLogsFilterBar<TData>(
   props: CommonLogsFilterBarProps<TData>
 ) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
   const isMobile = useMediaQuery('(max-width: 640px)')
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -141,16 +144,19 @@ export function CommonLogsFilterBar<TData>(
     const groups = isAdmin
       ? (adminGroups?.data ?? [])
       : Object.keys(userGroups?.data ?? {})
-    return groups
-      .filter((group) => group !== 'auto')
-      .map((group) => ({
-        label:
-          (isAdmin
-            ? adminGroups?.group_names?.[group]
-            : userGroups?.data?.[group]?.name) || group,
-        value: group,
-      }))
-  }, [isAdmin, adminGroups, userGroups])
+    return sortGroupOptions(
+      groups
+        .filter((group) => group !== 'auto')
+        .map((group) => ({
+          label:
+            (isAdmin
+              ? adminGroups?.group_names?.[group]
+              : userGroups?.data?.[group]?.name) || group,
+          value: group,
+        })),
+      locale
+    )
+  }, [isAdmin, adminGroups, userGroups, locale])
 
   const searchState = useMemo<CommonLogDraft>(() => {
     const { start, end } = getDefaultTimeRange()

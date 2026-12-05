@@ -18,14 +18,19 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { useQuery } from '@tanstack/react-query'
 import { useMemo } from 'react'
+import { useTranslation } from 'react-i18next'
 
 import { useStatus } from '@/hooks/use-status'
+import { toIntlLocale } from '@/i18n/languages'
+import { getGroupLabel, groupNameCollator } from '@/lib/group-labels'
 import { requireServerSuccess } from '@/lib/server-error-message'
 
 import { getPricing } from '../api'
 
 export function usePricingData(enabled = true) {
   const { status } = useStatus()
+  const { i18n } = useTranslation()
+  const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
 
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['pricing'],
@@ -48,11 +53,22 @@ export function usePricingData(enabled = true) {
     if (!data?.data || !data?.vendors) return []
 
     const vendorMap = new Map(data.vendors.map((v) => [v.id, v]))
+    const collator = groupNameCollator(locale)
 
     return data.data.map((model) => {
       const vendor = model.vendor_id
         ? vendorMap.get(model.vendor_id)
         : undefined
+      const groups = (model.enable_groups ?? []).filter(
+        (group) => group === 'all' || Object.hasOwn(data.usable_group, group)
+      )
+      groups.sort(
+        (left, right) =>
+          collator.compare(
+            getGroupLabel(left, data.group_names),
+            getGroupLabel(right, data.group_names)
+          ) || left.localeCompare(right)
+      )
       return {
         ...model,
         key: model.model_name,
@@ -61,15 +77,10 @@ export function usePricingData(enabled = true) {
         vendor_description: vendor?.description,
         group_ratio: data.group_ratio,
         group_names: data.group_names,
-        enable_groups: data.group_names
-          ? (model.enable_groups ?? []).filter(
-              (group) =>
-                group === 'all' || Object.hasOwn(data.usable_group, group)
-            )
-          : model.enable_groups,
+        enable_groups: groups,
       }
     })
-  }, [data])
+  }, [data, locale])
 
   return {
     models,
@@ -79,6 +90,7 @@ export function usePricingData(enabled = true) {
     usableGroup: data?.usable_group ?? {},
     endpointMap: data?.supported_endpoint ?? {},
     autoGroups: data?.auto_groups ?? [],
+    modelOrder: data?.model_order,
     isLoading,
     error,
     refetch,

@@ -6,6 +6,7 @@ import (
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/model"
+	"github.com/QuantumNous/new-api/setting"
 
 	"github.com/gin-gonic/gin"
 )
@@ -37,6 +38,9 @@ func GetAllQuotaDates(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
+	for _, entry := range dates {
+		entry.UseGroupName = setting.GetGroupMetadata(entry.UseGroup).Name
+	}
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",
@@ -48,10 +52,13 @@ func GetAllQuotaDates(c *gin.Context) {
 func GetQuotaDatesByUser(c *gin.Context) {
 	startTimestamp, _ := strconv.ParseInt(c.Query("start_timestamp"), 10, 64)
 	endTimestamp, _ := strconv.ParseInt(c.Query("end_timestamp"), 10, 64)
-	dates, err := model.GetQuotaDataGroupByUser(startTimestamp, endTimestamp)
+	dates, err := model.GetQuotaDataGroupByUser(startTimestamp, endTimestamp, c.Query("group_breakdown") == "true")
 	if err != nil {
 		common.ApiError(c, err)
 		return
+	}
+	for _, entry := range dates {
+		entry.UseGroupName = setting.GetGroupMetadata(entry.UseGroup).Name
 	}
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
@@ -74,6 +81,9 @@ func GetUserQuotaDates(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
+	for _, entry := range dates {
+		entry.UseGroupName = setting.GetGroupMetadata(entry.UseGroup).Name
+	}
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",
@@ -92,6 +102,9 @@ func GetAllFlowQuotaDates(c *gin.Context) {
 	if err != nil {
 		common.ApiError(c, err)
 		return
+	}
+	for _, entry := range dates {
+		entry.UseGroupName = setting.GetGroupMetadata(entry.UseGroup).Name
 	}
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
@@ -115,6 +128,9 @@ func GetUserFlowQuotaDates(c *gin.Context) {
 	if err != nil {
 		common.ApiError(c, err)
 		return
+	}
+	for _, entry := range dates {
+		entry.UseGroupName = setting.GetGroupMetadata(entry.UseGroup).Name
 	}
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,

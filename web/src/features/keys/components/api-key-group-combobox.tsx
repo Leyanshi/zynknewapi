@@ -39,6 +39,8 @@ import {
   PopoverTrigger,
 } from '@/components/ui/popover'
 import { useMediaQuery } from '@/hooks'
+import { toIntlLocale } from '@/i18n/languages'
+import { sortGroupOptions } from '@/lib/group-labels'
 import type { GroupVendor } from '@/lib/group-vendors'
 import { cn } from '@/lib/utils'
 
@@ -72,7 +74,8 @@ export function ApiKeyGroupCombobox({
   placeholder,
   disabled,
 }: ApiKeyGroupComboboxProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
   const [open, setOpen] = useState(false)
   const [searchValue, setSearchValue] = useState('')
   const shouldReduceMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
@@ -80,10 +83,11 @@ export function ApiKeyGroupCombobox({
   const isAutoSelected = selectedOption?.value === 'auto'
 
   const filteredOptions = useMemo(() => {
+    const sorted = sortGroupOptions(options, locale)
     const search = searchValue.trim().toLowerCase()
-    if (!search) return options
+    if (!search) return sorted
 
-    return options.filter((option) => {
+    return sorted.filter((option) => {
       const ratioText = String(option.ratio ?? '').toLowerCase()
       return (
         option.value.toLowerCase().includes(search) ||
@@ -92,7 +96,7 @@ export function ApiKeyGroupCombobox({
         ratioText.includes(search)
       )
     })
-  }, [options, searchValue])
+  }, [locale, options, searchValue])
 
   const handleSelect = (selectedValue: string) => {
     onValueChange(selectedValue)

@@ -21,6 +21,8 @@ import { useTranslation } from 'react-i18next'
 
 import { PublicLayout } from '@/components/layout'
 import { PageTransition } from '@/components/page-transition'
+import { toIntlLocale } from '@/i18n/languages'
+import { getGroupLabel, sortGroupOptions } from '@/lib/group-labels'
 
 import {
   LoadingSkeleton,
@@ -37,7 +39,8 @@ import { useFilters } from './hooks/use-filters'
 import { usePricingData } from './hooks/use-pricing-data'
 
 export function Pricing() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
   const [selectedModelName, setSelectedModelName] = useState<string | null>(
     null
   )
@@ -50,6 +53,7 @@ export function Pricing() {
     usableGroup,
     endpointMap,
     autoGroups,
+    modelOrder,
     isLoading,
     priceRate,
     usdExchangeRate,
@@ -82,7 +86,7 @@ export function Pricing() {
     availableTags,
     clearFilters,
     clearSearch,
-  } = useFilters(models || [])
+  } = useFilters(models || [], modelOrder)
 
   const handleModelClick = useCallback((modelName: string) => {
     setSelectedModelName(modelName)
@@ -100,10 +104,16 @@ export function Pricing() {
 
   const availableGroups = useMemo(
     () =>
-      Object.keys(usableGroup || {}).filter(
-        (g) => !EXCLUDED_GROUPS.includes(g)
-      ),
-    [usableGroup]
+      sortGroupOptions(
+        Object.keys(usableGroup)
+          .filter((group) => !EXCLUDED_GROUPS.includes(group))
+          .map((group) => ({
+            value: group,
+            label: getGroupLabel(group, groupNames),
+          })),
+        locale
+      ).map((group) => group.value),
+    [groupNames, locale, usableGroup]
   )
 
   const handleClearAll = useCallback(() => {

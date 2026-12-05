@@ -38,6 +38,8 @@ For commercial licensing, please contact support@quantumnous.com
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { toIntlLocale } from '@/i18n/languages'
+import { sortGroupOptions } from '@/lib/group-labels'
 import { handleServerError } from '@/lib/handle-server-error'
 import { requireServerSuccess } from '@/lib/server-error-message'
 
@@ -68,7 +70,8 @@ export function usePlaygroundOptions({
   setModels,
   updateConfig,
 }: UsePlaygroundOptionsParams) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
 
   const {
     data: modelsData,
@@ -136,13 +139,13 @@ export function usePlaygroundOptions({
   useEffect(() => {
     if (!groupsData) return
 
-    setGroups(groupsData)
+    setGroups(sortGroupOptions(groupsData, locale))
     const fallback = getGroupFallback(groupsData, currentGroup)
 
     if (fallback) {
       updateConfig('group', fallback)
     }
-  }, [groupsData, currentGroup, setGroups, updateConfig])
+  }, [groupsData, currentGroup, locale, setGroups, updateConfig])
 
   return {
     isLoadingModels,

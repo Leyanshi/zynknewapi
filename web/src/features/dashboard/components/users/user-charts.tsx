@@ -23,6 +23,13 @@ import { useEffect, useMemo, useState, useRef, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { IconBadge } from '@/components/ui/icon-badge'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useTheme } from '@/context/theme-provider'
@@ -40,6 +47,8 @@ import type {
   ProcessedUserChartData,
   UserChartsFilters,
 } from '@/features/dashboard/types'
+import { toIntlLocale } from '@/i18n/languages'
+import { sortGroupOptions } from '@/lib/group-labels'
 import { requireServerSuccess } from '@/lib/server-error-message'
 import { getRollingDateRange, type TimeGranularity } from '@/lib/time'
 import { VCHART_OPTION } from '@/lib/vchart'
@@ -73,9 +82,11 @@ interface UserChartsProps {
 }
 
 export function UserCharts(props: UserChartsProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
   const { resolvedTheme } = useTheme()
   const [themeReady, setThemeReady] = useState(false)
+  const [selectedGroup, setSelectedGroup] = useState<string | null>(null)
   const themeManagerRef = useRef<
     (typeof import('@visactor/vchart'))['ThemeManager'] | null
   >(null)
@@ -145,15 +156,31 @@ export function UserCharts(props: UserChartsProps) {
     staleTime: 60_000,
   })
 
+  const groups = useMemo(() => {
+    const names = new Map<string, string>()
+    for (const row of userData ?? []) {
+      if (row.use_group) {
+        names.set(row.use_group, row.use_group_name || row.use_group)
+      }
+    }
+    return sortGroupOptions(
+      Array.from(names, ([group, label]) => ({ value: group, label })),
+      locale
+    )
+  }, [locale, userData])
+  const group = groups.find((option) => option.value === selectedGroup)
+
   const chartData = useMemo(
     () =>
       processUserChartData(
-        isLoading ? [] : (userData ?? []),
+        (userData ?? []).filter(
+          (row) => !group || row.use_group === group.value
+        ),
         timeGranularity,
         t,
         topUserLimit
       ),
-    [userData, isLoading, timeGranularity, t, topUserLimit]
+    [userData, group, timeGranularity, t, topUserLimit]
   )
 
   return (
@@ -217,6 +244,32 @@ export function UserCharts(props: UserChartsProps) {
             ))}
           </TabsList>
         </Tabs>
+
+        {groups.length > 0 && (
+          <Select
+            value={group ? `group:${group.value}` : 'all'}
+            onValueChange={(value) =>
+              setSelectedGroup(
+                value?.startsWith('group:') ? value.slice(6) : null
+              )
+            }
+          >
+            <SelectTrigger
+              aria-label={t('Group')}
+              className='min-w-36 shrink-0'
+            >
+              <SelectValue>{group?.label ?? t('All Groups')}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value='all'>{t('All Groups')}</SelectItem>
+              {groups.map((option) => (
+                <SelectItem key={option.value} value={`group:${option.value}`}>
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
 
         {isLoading && (
           <Loader2 className='text-muted-foreground size-4 animate-spin' />

@@ -34,9 +34,9 @@ export function getAvailableGroups(
     ? model.enable_groups
     : []
 
-  return Object.keys(usableGroup)
+  return modelEnableGroups
     .filter((g) => !EXCLUDED_GROUPS.includes(g))
-    .filter((g) => modelEnableGroups.includes(g))
+    .filter((g) => Object.hasOwn(usableGroup, g))
 }
 
 /**

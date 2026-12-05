@@ -68,6 +68,7 @@ import { useChartTheme } from '@/lib/use-chart-theme'
 type UsageMetric = 'tokens' | 'quota'
 type TimeGranularity = 'hour' | 'day' | 'week'
 type DistributionValue = {
+  id: string
   name: string
   value: number
   cost: number
@@ -76,23 +77,28 @@ type DistributionValue = {
 
 function aggregateDistribution(
   rows: Array<QuotaDataItem | FlowQuotaDataItem>,
-  nameOf: (row: QuotaDataItem | FlowQuotaDataItem) => string,
-  metric: UsageMetric
+  keyOf: (row: QuotaDataItem | FlowQuotaDataItem) => string,
+  metric: UsageMetric,
+  nameOf?: (row: QuotaDataItem | FlowQuotaDataItem) => string | undefined
 ): DistributionValue[] {
   const totals = new Map<string, DistributionValue>()
   for (const row of rows) {
-    const name = nameOf(row).trim() || 'Unknown'
+    const key = keyOf(row).trim() || 'Unknown'
+    const id = `usage:${key}`
+    const name = nameOf?.(row) || key
     const actualCost = Number(row.quota) || 0
     const groupRatio = Number(row.group_ratio) > 0 ? Number(row.group_ratio) : 1
     const cost = actualCost / groupRatio
     const value = metric === 'tokens' ? Number(row.token_used) || 0 : actualCost
-    const previous = totals.get(name) ?? {
+    const previous = totals.get(id) ?? {
+      id,
       name,
       value: 0,
       cost: 0,
       actualCost: 0,
     }
-    totals.set(name, {
+    totals.set(id, {
+      id,
       name,
       value: previous.value + value,
       cost: previous.cost + cost,
@@ -114,21 +120,32 @@ function pieSpec(
   const overflow = orderedValues.slice(11)
   if (overflow.length > 0) {
     visibleValues.push({
+      id: 'overflow',
       name: otherLabel,
       value: overflow.reduce((total, item) => total + item.value, 0),
       cost: overflow.reduce((total, item) => total + item.cost, 0),
       actualCost: overflow.reduce((total, item) => total + item.actualCost, 0),
     })
   }
+  const labels = new Map(visibleValues.map((item) => [item.id, item.name]))
   return {
     type: 'pie',
     data: [{ id: 'usage', values: visibleValues }],
     valueField: 'value',
-    categoryField: 'name',
+    categoryField: 'id',
     outerRadius: 0.82,
     innerRadius: 0.48,
     padAngle: 0,
-    legends: { visible: visibleValues.length > 0, orient: 'bottom' },
+    legends: {
+      visible: visibleValues.length > 0,
+      orient: 'bottom',
+      item: {
+        label: {
+          formatMethod: (id: string | number) =>
+            labels.get(String(id)) ?? String(id),
+        },
+      },
+    },
     label: { visible: false },
     title: {
       visible: usableValues.length === 0,
@@ -136,7 +153,7 @@ function pieSpec(
     },
     color: {
       type: 'ordinal',
-      domain: visibleValues.map((item) => item.name),
+      domain: visibleValues.map((item) => item.id),
       range: getDashboardChartColors(visibleValues.length),
     },
     tooltip: {
@@ -382,7 +399,7 @@ function DistributionPanel(props: {
           </div>
           {rows.map((row) => (
             <div
-              key={row.name}
+              key={row.id}
               className='grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 py-1.5 text-xs'
             >
               <span className='truncate' title={row.name}>
@@ -469,7 +486,8 @@ export function UsageAnalytics(props: { filters?: DashboardFilters }) {
       aggregateDistribution(
         groupQuery.data ?? [],
         (row) => (row as FlowQuotaDataItem).use_group ?? '',
-        metric
+        metric,
+        (row) => row.use_group_name
       ),
     [groupQuery.data, metric]
   )

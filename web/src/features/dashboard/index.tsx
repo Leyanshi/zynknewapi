@@ -22,6 +22,7 @@ import { useState, useCallback, useMemo, lazy, Suspense } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { SectionPageLayout } from '@/components/layout'
+import { LoadingState } from '@/components/loading-state'
 import { FadeIn } from '@/components/page-transition'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -47,6 +48,7 @@ import {
   saveChartPreferences,
 } from './lib'
 import {
+  canViewDashboardSection,
   type DashboardSectionId,
   DASHBOARD_DEFAULT_SECTION,
   DASHBOARD_SECTION_IDS,
@@ -118,6 +120,12 @@ const LazyUserCharts = lazy(() =>
 const LazyFlowCharts = lazy(() =>
   import('./components/flow/flow-charts').then((m) => ({
     default: m.FlowCharts,
+  }))
+)
+
+const LazyGroupOverview = lazy(() =>
+  import('./components/groups/group-overview').then((module) => ({
+    default: module.GroupOverview,
   }))
 )
 
@@ -200,6 +208,9 @@ const SECTION_META: Record<DashboardSectionId, { titleKey: string }> = {
   users: {
     titleKey: 'User Analytics',
   },
+  groups: {
+    titleKey: 'Group Analytics',
+  },
 }
 
 export function Dashboard() {
@@ -259,7 +270,8 @@ export function Dashboard() {
   const visibleSections = useMemo(
     () =>
       DASHBOARD_SECTION_IDS.filter(
-        (section) => section !== 'overview' && (section !== 'users' || isAdmin)
+        (section) =>
+          section !== 'overview' && canViewDashboardSection(section, isAdmin)
       ),
     [isAdmin]
   )
@@ -407,13 +419,20 @@ export function Dashboard() {
               </FadeIn>
             </>
           )}
-          {activeSection === 'users' && (
+          {activeSection === 'users' && isAdmin && (
             <FadeIn>
               <Suspense fallback={<ModelChartsFallback />}>
                 <LazyUserCharts
                   filters={userChartsFilters}
                   onFiltersChange={setUserChartsFilters}
                 />
+              </Suspense>
+            </FadeIn>
+          )}
+          {activeSection === 'groups' && isAdmin && (
+            <FadeIn>
+              <Suspense fallback={<LoadingState />}>
+                <LazyGroupOverview />
               </Suspense>
             </FadeIn>
           )}
