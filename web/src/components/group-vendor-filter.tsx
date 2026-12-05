@@ -1,4 +1,5 @@
 import { Check, LayoutGrid } from 'lucide-react'
+import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
@@ -12,16 +13,25 @@ import { getLobeIcon } from '@/lib/lobe-icon'
 export function GroupVendorFilter(props: {
   value: GroupVendor | undefined
   onChange: (value: GroupVendor | undefined) => void
+  vendors?: readonly GroupVendor[]
+  compact?: boolean
 }) {
   const { t } = useTranslation()
+  const labelId = useId()
+  const vendors = props.vendors
+    ? GROUP_VENDORS.filter((vendor) => props.vendors?.includes(vendor.value))
+    : GROUP_VENDORS
 
   return (
-    <div className='space-y-2'>
-      <p id='key-group-vendor-label' className='text-sm font-medium'>
+    <div className={props.compact ? undefined : 'space-y-2'}>
+      <p
+        id={labelId}
+        className={props.compact ? 'sr-only' : 'text-sm font-medium'}
+      >
         {t('Vendor category')}
       </p>
       <ToggleGroup
-        aria-labelledby='key-group-vendor-label'
+        aria-labelledby={labelId}
         value={props.value ? [props.value] : []}
         onValueChange={([value]) =>
           props.onChange(isGroupVendor(value) ? value : undefined)
@@ -30,7 +40,7 @@ export function GroupVendorFilter(props: {
         variant='outline'
         spacing={2}
       >
-        {GROUP_VENDORS.map((vendor) => (
+        {vendors.map((vendor) => (
           <ToggleGroupItem
             key={vendor.value}
             value={vendor.value}
@@ -53,11 +63,13 @@ export function GroupVendorFilter(props: {
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
-      <p className='text-muted-foreground text-xs' aria-live='polite'>
-        {props.value
-          ? t('Choose a group from the selected vendor.')
-          : t('Showing all available groups.')}
-      </p>
+      {!props.compact && (
+        <p className='text-muted-foreground text-xs' aria-live='polite'>
+          {props.value
+            ? t('Choose a group from the selected vendor.')
+            : t('Showing all available groups.')}
+        </p>
+      )}
     </div>
   )
 }

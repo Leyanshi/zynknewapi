@@ -23,6 +23,22 @@ import (
 	"gorm.io/gorm"
 )
 
+func TestServiceStatusAccessUsesPublishedModelsAndUsableGroups(t *testing.T) {
+	originalRatios := ratio_setting.GroupRatio2JSONString()
+	t.Cleanup(func() { require.NoError(t, ratio_setting.UpdateGroupRatioByJSONString(originalRatios)) })
+	require.NoError(t, ratio_setting.UpdateGroupRatioByJSONString(`{"official":1,"private":1}`))
+	access := serviceStatusAccess(
+		map[string]string{"official": "Official route", "removed": "Retired route", "auto": "Auto"},
+		[]model.Pricing{
+			{ModelName: "published", EnableGroup: []string{"official", "private"}},
+			{ModelName: "restricted", EnableGroup: []string{"private", "removed", "auto"}},
+		},
+	)
+	require.Len(t, access, 1)
+	assert.Equal(t, "Official route", access["official"].Description)
+	assert.Equal(t, map[string]struct{}{"published": {}}, access["official"].Models)
+}
+
 func TestGroupServiceTypesValidationPreservesExistingSettings(t *testing.T) {
 	original := setting.GroupServiceTypes2JSONString()
 	t.Cleanup(func() { require.NoError(t, setting.UpdateGroupServiceTypes(original)) })

@@ -34,6 +34,7 @@ import {
   sideDrawerHeaderClassName,
   sideDrawerSwitchItemClassName,
 } from '@/components/drawer-layout'
+import { GroupVendorFilter } from '@/components/group-vendor-filter'
 import { MultiSelect } from '@/components/multi-select'
 import { Button } from '@/components/ui/button'
 import {
@@ -96,7 +97,6 @@ import {
 } from './api-key-group-combobox'
 import { useApiKeys } from './api-keys-provider'
 import { AutoGroupOrderEditor } from './auto-group-order-editor'
-import { GroupVendorFilter } from './group-vendor-filter'
 
 type ApiKeyMutateDrawerProps = {
   open: boolean

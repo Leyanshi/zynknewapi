@@ -58,14 +58,15 @@ func RecordRelayResult(ctx context.Context, info *relaycommon.RelayInfo, apiErr 
 		generationMs = latencyMs
 	}
 	Record(Sample{
-		Model:        info.OriginModelName,
-		Group:        info.UsingGroup,
-		LatencyMs:    latencyMs,
-		TtftMs:       ttftMs,
-		HasTtft:      hasTtft,
-		Success:      outcome == OutcomeSuccess,
-		OutputTokens: info.PerformanceOutputTokens,
-		GenerationMs: generationMs,
+		Model:          info.OriginModelName,
+		Group:          info.UsingGroup,
+		LatencyMs:      latencyMs,
+		TtftMs:         ttftMs,
+		HasTtft:        hasTtft,
+		Success:        outcome == OutcomeSuccess,
+		OutputTokens:   info.PerformanceOutputTokens,
+		GenerationMs:   generationMs,
+		statusEligible: info.GetChannelID() > 0,
 	})
 }
 
@@ -86,9 +87,10 @@ func RecordTaskResult(task *model.Task, result *relaycommon.TaskInfo) {
 		endTs = time.Now().Unix()
 	}
 	sample := Sample{
-		Model:   modelName,
-		Group:   task.Group,
-		Success: task.Status == model.TaskStatusSuccess,
+		Model:          modelName,
+		Group:          task.Group,
+		Success:        task.Status == model.TaskStatusSuccess,
+		statusEligible: true,
 	}
 	if task.SubmitTime > 0 && endTs > task.SubmitTime {
 		sample.LatencyMs = (endTs - task.SubmitTime) * 1000
@@ -110,10 +112,11 @@ func RecordImmediateTaskResult(info *relaycommon.RelayInfo, result *relaycommon.
 		return
 	}
 	sample := Sample{
-		Model:     info.OriginModelName,
-		Group:     info.UsingGroup,
-		LatencyMs: time.Since(info.StartTime).Milliseconds(),
-		Success:   true,
+		Model:          info.OriginModelName,
+		Group:          info.UsingGroup,
+		LatencyMs:      time.Since(info.StartTime).Milliseconds(),
+		Success:        true,
+		statusEligible: true,
 	}
 	if tokens := int64(cmp.Or(result.TotalTokens, result.CompletionTokens)); tokens > 0 {
 		sample.OutputTokens = tokens
@@ -134,15 +137,20 @@ func Record(sample Sample) {
 		sample.LatencyMs = 0
 	}
 
+	now := time.Now()
 	key := bucketKey{
 		model:    sample.Model,
 		group:    sample.Group,
-		bucketTs: bucketStart(time.Now().Unix()),
+		bucketTs: bucketStart(now.Unix()),
 	}
 	actual, _ := hotBuckets.LoadOrStore(key, &atomicBucket{})
 	actual.(*atomicBucket).add(sample)
+	minute := now.Truncate(time.Minute).Unix()
+	if sample.statusEligible && (!common.RedisEnabled || common.RDB == nil) {
+		localServiceStatus.record(minute, sample)
+	}
 	gopool.Go(func() {
-		recordRedis(key, sample)
+		recordRedis(key, sample, minute)
 	})
 }
 
@@ -567,7 +575,7 @@ func avgTps(value counters) float64 {
 	return float64(value.outputTokens) / (float64(value.generationMs) / 1000)
 }
 
-func recordRedis(key bucketKey, sample Sample) {
+func recordRedis(key bucketKey, sample Sample, minute int64) {
 	if !common.RedisEnabled || common.RDB == nil {
 		return
 	}
@@ -592,6 +600,9 @@ func recordRedis(key bucketKey, sample Sample) {
 		pipe.HIncrBy(ctx, redisKey, "gen_ms", sample.GenerationMs)
 	}
 	pipe.Expire(ctx, redisKey, time.Hour)
+	if sample.statusEligible {
+		queueServiceStatusSample(ctx, pipe, minute, sample)
+	}
 	_, _ = pipe.Exec(ctx)
 }
 

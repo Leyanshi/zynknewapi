@@ -12,10 +12,95 @@ import (
 	"github.com/QuantumNous/new-api/model"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/relaykit/types"
+	"github.com/go-redis/redis/v8"
 	"github.com/samber/lo"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestServiceStatusUsesCompletedMinutesAndOnlyPermittedModels(t *testing.T) {
+	now := time.Date(2026, 12, 5, 14, 32, 8, 0, time.UTC)
+	start := now.Truncate(time.Minute).Add(-time.Hour).Unix()
+	history := &statusHistory{}
+	access := map[string]ServiceStatusAccess{
+		"official": {
+			Name: "Official", Vendor: "openai",
+			Models: map[string]struct{}{"alpha": {}, "beta": {}},
+		},
+	}
+	for _, point := range []struct {
+		slot    int64
+		group   string
+		model   string
+		success bool
+	}{
+		{-1, "official", "alpha", false},
+		{0, "official", "alpha", true},
+		{2, "official", "beta", false},
+		{55, "official", "alpha", true},
+		{55, "official", "alpha", false},
+		{55, "official", "alpha", true},
+		{56, "official", "hidden-model", false},
+		{57, "private-group", "alpha", false},
+		{60, "official", "alpha", false},
+	} {
+		history.record(start+point.slot*60, Sample{Group: point.group, Model: point.model, Success: point.success})
+	}
+	groups := summarizeServiceStatus(history.read(start, access), access)
+	require.Len(t, groups, 1)
+	group := groups[0]
+	assert.Equal(t, "Official", group.Name)
+	assert.Equal(t, "openai", group.Vendor)
+	require.NotNil(t, group.WindowRate)
+	assert.Equal(t, float64(60), *group.WindowRate)
+	require.NotNil(t, group.ShortRate)
+	assert.InDelta(t, 200.0/3, *group.ShortRate, 1e-10)
+	require.Len(t, group.Models, 2)
+	alpha, beta := group.Models[0], group.Models[1]
+	assert.Equal(t, "alpha", alpha.Model)
+	require.NotNil(t, alpha.WindowRate)
+	assert.Equal(t, float64(75), *alpha.WindowRate)
+	assert.Nil(t, alpha.Minutes[59], "a missing minute is not a failed request")
+	require.NotNil(t, beta.Minutes[2])
+	assert.Zero(t, *beta.Minutes[2])
+	assert.Nil(t, beta.ShortRate)
+	assert.Empty(t, summarizeServiceStatus(history.read(start, nil), nil))
+}
+
+func TestServiceStatusSharesMinutesAcrossRedisClients(t *testing.T) {
+	connection := os.Getenv("SERVICE_STATUS_TEST_REDIS_URL")
+	if connection == "" {
+		t.Skip("SERVICE_STATUS_TEST_REDIS_URL must point to a dedicated test Redis")
+	}
+	options, err := redis.ParseURL(connection)
+	require.NoError(t, err)
+	writer, reader := redis.NewClient(options), redis.NewClient(options)
+	t.Cleanup(func() { _ = writer.Close(); _ = reader.Close() })
+	ctx := t.Context()
+	require.NoError(t, writer.Ping(ctx).Err())
+	now := time.Now().Truncate(time.Minute)
+	minute := now.Add(-time.Minute).Unix()
+	sample := Sample{Group: "status-group", Model: "provider:model-" + common.GetUUID(), Success: true, statusEligible: true}
+	key := bucketKey{group: sample.Group, model: sample.Model, bucketTs: minute}
+	previous, enabled := common.RDB, common.RedisEnabled
+	t.Cleanup(func() { common.RDB, common.RedisEnabled = previous, enabled })
+	common.RDB, common.RedisEnabled = writer, true
+	recordRedis(key, sample, minute)
+	common.RDB = reader
+	sample.Success = false
+	recordRedis(key, sample, minute)
+	result, err := QueryServiceStatus(ctx, now, map[string]ServiceStatusAccess{
+		sample.Group: {Models: map[string]struct{}{sample.Model: {}}},
+	})
+	require.NoError(t, err)
+	require.Len(t, result.Groups, 1)
+	require.Len(t, result.Groups[0].Models, 1)
+	lastMinute := result.Groups[0].Models[0].Minutes[59]
+	require.NotNil(t, lastMinute)
+	assert.Equal(t, float64(50), *lastMinute)
+	assert.Equal(t, "2", reader.HGet(ctx, redisBucketKey(key), "req").Val())
+	assert.Positive(t, reader.TTL(ctx, serviceStatusRedisKey(minute)).Val())
+}
 
 func TestClassifyRelayOutcome(t *testing.T) {
 	canceled, cancel := context.WithCancel(context.Background())
