@@ -94,23 +94,29 @@ export function GroupStatusCard(props: {
         </CardAction>
       </CardHeader>
       <CardContent>
-        <ul className='flex flex-col gap-3'>
-          {props.group.models.map((model) => (
-            <li
-              key={model.model_name}
-              className='grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1.5 md:grid-cols-[minmax(0,14rem)_minmax(0,1fr)_auto]'
-            >
-              <span
-                className='truncate font-mono text-sm'
-                title={model.model_name}
+        {props.group.models.length === 0 ? (
+          <p className='text-muted-foreground text-sm'>
+            {t('No requests in the last hour')}
+          </p>
+        ) : (
+          <ul className='flex flex-col gap-3'>
+            {props.group.models.map((model) => (
+              <li
+                key={model.model_name}
+                className='grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1.5 md:grid-cols-[minmax(0,14rem)_minmax(0,1fr)_auto]'
               >
-                {model.model_name}
-              </span>
-              <ModelStatusTimeline model={model} times={props.times} />
-              <StatusRates value={model} shortWindow={props.shortWindow} />
-            </li>
-          ))}
-        </ul>
+                <span
+                  className='truncate font-mono text-sm'
+                  title={model.model_name}
+                >
+                  {model.model_name}
+                </span>
+                <ModelStatusTimeline model={model} times={props.times} />
+                <StatusRates value={model} shortWindow={props.shortWindow} />
+              </li>
+            ))}
+          </ul>
+        )}
       </CardContent>
     </Card>
   )

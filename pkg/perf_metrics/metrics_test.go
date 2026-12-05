@@ -67,6 +67,22 @@ func TestServiceStatusUsesCompletedMinutesAndOnlyPermittedModels(t *testing.T) {
 	assert.Empty(t, summarizeServiceStatus(history.read(start, nil), nil))
 }
 
+func TestQueryServiceStatusIncludesGroupsWithoutRequests(t *testing.T) {
+	previousRedis := common.RedisEnabled
+	common.RedisEnabled = false
+	t.Cleanup(func() { common.RedisEnabled = previousRedis })
+
+	result, err := QueryServiceStatus(t.Context(), time.Date(2020, 1, 1, 1, 0, 0, 0, time.UTC), map[string]ServiceStatusAccess{
+		"idle": {Name: "Idle route", Vendor: "openai", Models: map[string]struct{}{"alpha": {}}},
+		"new":  {Name: "New route", Description: "Awaiting models"},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, []ServiceStatusGroup{
+		{Group: "idle", Name: "Idle route", Vendor: "openai", Models: []ServiceStatusModel{}},
+		{Group: "new", Name: "New route", Description: "Awaiting models", Models: []ServiceStatusModel{}},
+	}, result.Groups)
+}
+
 func TestServiceStatusSharesMinutesAcrossRedisClients(t *testing.T) {
 	connection := os.Getenv("SERVICE_STATUS_TEST_REDIS_URL")
 	if connection == "" {

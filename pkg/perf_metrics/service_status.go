@@ -189,18 +189,20 @@ func QueryServiceStatus(ctx context.Context, now time.Time, access map[string]Se
 		ShortWindowMinutes: statusShortWindow,
 		Groups:             []ServiceStatusGroup{},
 	}
-	if len(access) == 0 || !perf_metrics_setting.GetSetting().Enabled {
+	if len(access) == 0 {
 		return result, nil
 	}
 	var series map[statusKey]*statusSeries
-	if common.RedisEnabled && common.RDB != nil {
-		var err error
-		series, err = readRedisServiceStatus(ctx, result.WindowStart, access)
-		if err != nil {
-			return result, err
+	if perf_metrics_setting.GetSetting().Enabled {
+		if common.RedisEnabled && common.RDB != nil {
+			var err error
+			series, err = readRedisServiceStatus(ctx, result.WindowStart, access)
+			if err != nil {
+				return result, err
+			}
+		} else {
+			series = localServiceStatus.read(result.WindowStart, access)
 		}
-	} else {
-		series = localServiceStatus.read(result.WindowStart, access)
 	}
 	result.Groups = summarizeServiceStatus(series, access)
 	return result, nil
@@ -212,15 +214,17 @@ func summarizeServiceStatus(series map[statusKey]*statusSeries, access map[strin
 		short  statusCounts
 		window statusCounts
 	}
-	groups := make(map[string]*aggregate)
+	groups := make(map[string]*aggregate, len(access))
+	for group, info := range access {
+		groups[group] = &aggregate{group: ServiceStatusGroup{
+			Group: group, Name: info.Name, Description: info.Description, Vendor: info.Vendor,
+			Models: []ServiceStatusModel{},
+		}}
+	}
 	for key, values := range series {
 		group := groups[key.Group]
 		if group == nil {
-			info := access[key.Group]
-			group = &aggregate{group: ServiceStatusGroup{
-				Group: key.Group, Name: info.Name, Description: info.Description, Vendor: info.Vendor,
-			}}
-			groups[key.Group] = group
+			continue
 		}
 		item := ServiceStatusModel{Model: key.Model}
 		var short, window statusCounts

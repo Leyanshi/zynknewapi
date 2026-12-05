@@ -37,7 +37,7 @@ export function ServiceStatusContent() {
   const { t, i18n } = useTranslation()
   const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
   const sessionId = useAuthStore((state) => state.auth.session?.sid)
-  const [selection, setSelection] = useState<GroupVendor | null>()
+  const [selection, setSelection] = useState<GroupVendor>()
   const status = useQuery({
     queryKey: ['service-status', sessionId],
     queryFn: ({ signal }) => getServiceStatus(signal),
@@ -54,32 +54,29 @@ export function ServiceStatusContent() {
         left.group.localeCompare(right.group)
     )
   }, [data, locale])
-  const vendorsWithData = new Set(
+  const vendorsWithGroups = new Set(
     groups.map((group) =>
       isGroupVendor(group.vendor) ? group.vendor : 'other'
     )
   )
   const available = GROUP_VENDORS.filter((vendor) =>
-    vendorsWithData.has(vendor.value)
+    vendorsWithGroups.has(vendor.value)
   ).map((vendor) => vendor.value)
   const hasVendors = groups.some((group) => isGroupVendor(group.vendor))
-  const defaultVendor = available.includes('openai') ? 'openai' : available[0]
-  let selectedVendor: GroupVendor | undefined
-  if (selection !== null) {
-    selectedVendor =
-      selection && vendorsWithData.has(selection) ? selection : defaultVendor
-  }
-  const visible =
-    hasVendors && selectedVendor
-      ? groups.filter(
-          (group) =>
-            (isGroupVendor(group.vendor) ? group.vendor : 'other') ===
-            selectedVendor
-        )
-      : groups
+  const selectedVendor =
+    selection && vendorsWithGroups.has(selection) ? selection : undefined
+  const visible = selectedVendor
+    ? groups.filter(
+        (group) =>
+          (isGroupVendor(group.vendor) ? group.vendor : 'other') ===
+          selectedVendor
+      )
+    : groups
   const windowStart = data?.window_start
   const bucketSeconds = data?.bucket_seconds
-  const slots = groups[0]?.models[0]?.minutes.length ?? 0
+  const slots =
+    groups.find((group) => group.models.length > 0)?.models[0]?.minutes
+      .length ?? 0
   const times = useMemo(() => {
     if (windowStart == null || bucketSeconds == null) return []
     const formatter = new Intl.DateTimeFormat(locale, {
@@ -144,11 +141,7 @@ export function ServiceStatusContent() {
       )}
       {data &&
         (groups.length === 0 ? (
-          <EmptyState
-            icon={Activity}
-            title={t('No requests in the last hour')}
-            bordered
-          />
+          <EmptyState icon={Activity} title={t('No data available')} bordered />
         ) : (
           <div className='flex flex-col gap-4'>
             {hasVendors && (
@@ -156,7 +149,7 @@ export function ServiceStatusContent() {
                 compact
                 vendors={available}
                 value={selectedVendor}
-                onChange={(vendor) => setSelection(vendor ?? null)}
+                onChange={setSelection}
               />
             )}
             {visible.map((group) => (

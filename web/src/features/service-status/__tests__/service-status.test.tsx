@@ -89,25 +89,46 @@ function renderStatus() {
 }
 
 describe('service status', () => {
-  it('shows the preferred vendor, switches vendors, and clears the filter', async () => {
+  it('shows all vendors by default and lets the user filter and clear the filter', () => {
     client.setQueryData(queryKey, snapshot)
     renderStatus()
 
     expect(
       screen.getByRole('heading', { name: 'Official route' })
     ).toBeVisible()
-    expect(screen.queryByText('claude-test')).not.toBeInTheDocument()
+    expect(screen.getByText('claude-test')).toBeVisible()
 
     const anthropic = screen.getByRole('button', { name: 'Anthropic' })
     fireEvent.click(anthropic)
     expect(anthropic).toHaveAttribute('aria-pressed', 'true')
     expect(screen.queryByText('gpt-test')).not.toBeInTheDocument()
-    expect(await screen.findByText('claude-test')).toBeVisible()
+    expect(screen.getByText('claude-test')).toBeVisible()
 
     fireEvent.click(anthropic)
     expect(anthropic).toHaveAttribute('aria-pressed', 'false')
     expect(screen.getByText('gpt-test')).toBeVisible()
     expect(screen.getByText('claude-test')).toBeVisible()
+  })
+
+  it('shows an idle group first without losing the active models’ timelines', () => {
+    client.setQueryData(queryKey, {
+      ...snapshot,
+      groups: [
+        {
+          group: 'archive',
+          name: 'Archive route',
+          short_success_rate: null,
+          window_success_rate: null,
+          models: [],
+        },
+        ...groups,
+      ],
+    })
+    renderStatus()
+
+    expect(screen.getByRole('heading', { name: 'Archive route' })).toBeVisible()
+    expect(screen.getByText('No requests in the last hour')).toBeVisible()
+    expect(screen.getByRole('slider', { name: /gpt-test/ })).toBeVisible()
   })
 
   it('makes an unsuccessful minute distinguishable from a minute without requests by keyboard', async () => {
@@ -146,9 +167,7 @@ describe('service status', () => {
       await screen.findByText('Unable to load service status')
     ).toBeVisible()
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
-    expect(
-      await screen.findByText('No requests in the last hour')
-    ).toBeVisible()
+    expect(await screen.findByText('No data available')).toBeVisible()
     expect(screen.queryByRole('slider')).not.toBeInTheDocument()
   })
 })
